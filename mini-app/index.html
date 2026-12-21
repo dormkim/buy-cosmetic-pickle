@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buy Cosmetic</title>
+<style>
+:root{--bg:#fbf8f5;--fg:#1f1b18;--muted:#6f655d;--line:#e7dfd7;--card:#fff;--accent:#c2552d;--ok:#2f7a4b}
+@media (prefers-color-scheme:dark){:root{--bg:#171412;--fg:#f3ede7;--muted:#b0a59b;--line:#3a332e;--card:#211d1a;--accent:#ee8a5e;--ok:#6cc18e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
+h1{font-size:20px;margin:4px 0 2px}
+.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+form{display:flex;gap:8px;margin-bottom:12px}
+input{flex:1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font-size:16px}
+button{padding:12px 16px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:15px;min-height:44px}
+button:disabled{opacity:.6}
+.status{color:var(--muted);font-size:13px;min-height:20px;margin:6px 0}
+.status.err{color:var(--accent)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+li img{width:76px;height:76px;object-fit:cover;border-radius:8px;flex:none;background:var(--line)}
+.info{min-width:0;flex:1}
+.brand{color:var(--muted);font-size:12px}
+.name{font-size:14px;margin:2px 0 6px;overflow-wrap:anywhere}
+.price{font-variant-numeric:tabular-nums}
+.price s{color:var(--muted);font-size:12px;margin-right:6px}
+.price b{color:var(--accent)}
+.meta{color:var(--muted);font-size:12px;margin-top:4px}
+a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text-decoration:none}
+.sold{color:var(--muted)}
+.note{color:var(--muted);font-size:12px;margin-top:16px}
+</style>
+</head>
+<body>
+<h1>Buy Cosmetic</h1>
+<p class="sub">바이코스메틱 가격을 실시간으로 찾아요</p>
+<form id="f">
+  <input id="q" name="q" placeholder="예: 선크림, 토리든, 마데카크림" autocomplete="off" enterkeyhint="search" maxlength="200">
+  <button id="b" type="submit">찾기</button>
+</form>
+<div id="s" class="status" role="status" aria-live="polite"></div>
+<ul id="list"></ul>
+<p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요. 주문 · 결제는 바이코스메틱 화면에서 해요. 이 앱은 개인 정보를 받거나 저장하지 않아요.</p>
+<script>
+var won = function (n) { return n == null ? '' : n.toLocaleString('ko-KR') + '원'; };
+var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
+var key = 'bc.last_q';
+function setStatus(t, err) { var s = document.getElementById('s'); s.textContent = t; s.className = 'status' + (err ? ' err' : ''); }
+function ago(iso) {
+  if (!iso) return '';
+  var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 60 ? m + '분 전 확인' : Math.round(m / 60) + '시간 전 확인';
+}
+function render(items) {
+  var ul = document.getElementById('list');
+  ul.innerHTML = items.map(function (o) {
+    var price = o.discount_price
+      ? '<s>' + won(o.price) + '</s><b>' + won(o.discount_price) + '</b> <span class="brand">' + o.discount_percent + '%</span>'
+      : won(o.price);
+    return '<li>' + (o.image ? '<img src="' + esc(o.image) + '" alt="" loading="lazy">' : '<img alt="">') +
+      '<div class="info"><div class="brand">' + esc(o.brand) + '</div><div class="name">' + esc(o.name) + '</div>' +
+      '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
+      '<div class="meta">' + ago(o.checked_at) + '</div>' +
+      '<a class="go" href="' + esc(o.link) + '" target="_blank" rel="noopener">바이코스메틱에서 보기 →</a></div></li>';
+  }).join('');
+}
+function search(q) {
+  var b = document.getElementById('b'); b.disabled = true; setStatus('찾는 중이에요…');
+  fetch('api/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (d) {
+    b.disabled = false;
+    if (!d.ok) { setStatus(d.detail || '찾지 못했어요', true); render([]); return; }
+    if (!d.offers.length) { setStatus('맞는 상품이 없어요. 브랜드나 상품 이름으로 찾아 주세요.'); render([]); return; }
+    setStatus(d.offers.length + '개' + (d.query_match === 'all' ? '' : ' (낱말 일부만 맞은 결과 포함)'));
+    render(d.offers);
+  }).catch(function () { b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
+}
+document.getElementById('f').addEventListener('submit', function (e) {
+  e.preventDefault();
+  var q = document.getElementById('q').value.trim();
+  if (!q) { setStatus('찾을 낱말을 넣어 주세요', true); return; }
+  try { localStorage.setItem(key, q); } catch (_) {}
+  search(q);
+});
+try { var last = localStorage.getItem(key); if (last) { document.getElementById('q').value = last; } } catch (_) {}
+</script>
+</body>
+</html>
