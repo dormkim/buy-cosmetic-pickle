@@ -1,7 +1,8 @@
-"""Buy Cosmetic 피클 미니앱 백엔드(읽기 전용).
+"""Buy Cosmetic 피클 미니앱 백엔드.
 
 화면이 /api/search · /api/offer 를 부르면 buy-cosmetic.com 공개 MCP(search_offers · get_offer)를 대신 불러 결과를 줄여서 돌려준다.
-주문 · 결제 · 이메일 인증 도구는 부르지 않는다. 사용자 정보도 저장하지 않는다.
+v2(0.4)부터 주문서까지 만든다: 이메일 인증 코드 → create_order → 결제 화면 주소. 결제(pay_order)는 부르지 않고, 카드 값은 받지 않는다.
+받는 분 정보(profile.json)는 이 컴퓨터에만 저장하고, 구매자 토큰은 메모리에만 둔다(최대 20분).
 표준 라이브러리와 Flask 만 쓴다.
 """
 
@@ -9,17 +10,30 @@ import json
 import os
 import re
 import urllib.error
+import time
 import urllib.request
+import uuid
 
 from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.3"
-ALLOWED_TOOLS = ("search_offers", "get_offer")  # 이 두 개 말고는 부르지 않는다
+UA = "buy-cosmetic-pickle-miniapp/0.4"
+# 이 도구들 말고는 부르지 않는다. 결제(pay_order)는 일부러 뺐다 — 카드 값은 바이코스메틱 결제 화면에서만 받는다.
+ALLOWED_TOOLS = ("search_offers", "get_offer", "request_email_verification",
+                 "confirm_email_verification", "create_order", "get_payment_url")
 OFFER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$")
 
-app = Flask(__name__, static_folder=None)
+app = Flask(__name__, static_folder=None, root_path=os.path.dirname(os.path.abspath(__file__)))
+
+
+class McpError(RuntimeError):
+    """MCP 도구가 오류로 답했다. code 는 바이코스메틱 오류 코드(예: verification_code_invalid)."""
+
+    def __init__(self, code, message, data=None):
+        super().__init__(message)
+        self.code = code
+        self.data = data or {}
 
 
 def call_tool(name, arguments):
@@ -37,7 +51,7 @@ def call_tool(name, arguments):
     result = json.loads(raw).get("result") or {}
     data = result.get("structuredContent") or json.loads(result["content"][0]["text"])
     if result.get("isError"):
-        raise RuntimeError(data.get("message", "오류"))
+        raise McpError(str(data.get("error") or data.get("code") or "error"), str(data.get("message", "오류")), data)
     return data
 
 
@@ -147,3 +161,127 @@ def health():
         return jsonify(ok=True, internet=True)
     except Exception as e:  # noqa: BLE001 — 진단용
         return jsonify(ok=False, internet=False, detail=type(e).__name__)
+
+
+# ---------------------------------------------------------------- v2: 주문서까지
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROFILE = os.path.join(HERE, "profile.json")
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}$")
+TOKENS = {}  # email(소문자) -> (buyer_token, 받은 시각). 파일에 쓰지 않는다.
+TOKEN_TTL = 19 * 60
+
+
+def clean_profile(d):
+    """받는 분 정보를 검사해 정리한다. 틀린 칸 이름 목록을 함께 돌려준다."""
+    p = {k: str(d.get(k, "")).strip()[:200] for k in ("name", "phone", "email", "postal_code", "address1", "address2")}
+    p["phone"] = re.sub(r"[\s-]", "", p["phone"])
+    p["postal_code"] = re.sub(r"[\s-]", "", p["postal_code"])
+    bad = []
+    if not p["name"]:
+        bad.append("name")
+    if not re.fullmatch(r"\d{10,11}", p["phone"]):
+        bad.append("phone")
+    if not EMAIL.match(p["email"]) or len(p["email"]) > 254:
+        bad.append("email")
+    if p["postal_code"] and not re.fullmatch(r"\d{5}", p["postal_code"]):
+        bad.append("postal_code")
+    if not p["address1"]:
+        bad.append("address1")
+    return p, bad
+
+
+def load_profile():
+    try:
+        return json.load(open(PROFILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_profile(p):
+    fd = os.open(PROFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(p, f, ensure_ascii=False)
+
+
+def remember(item):
+    try:
+        old = json.load(open(PICKS, encoding="utf-8"))
+    except (OSError, ValueError):
+        old = []
+    json.dump(([item] + old)[:5], open(PICKS, "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def fail(e, status=502):
+    if isinstance(e, McpError):
+        return jsonify(ok=False, code=e.code, detail=str(e),
+                       fields=e.data.get("fields"), retry_after_seconds=e.data.get("retry_after_seconds")), 422
+    return jsonify(ok=False, code="network", detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), status
+
+
+@app.get("/api/profile")
+def get_profile():
+    return jsonify(ok=True, profile=load_profile())
+
+
+@app.post("/api/verify/start")
+def verify_start():
+    """주문할 때마다 이메일로 8자리 코드를 받는다(바이코스메틱 구매자 토큰은 20분짜리라 저장해 둘 수 없다)."""
+    d = request.get_json(silent=True) or {}
+    p, bad = clean_profile(d)
+    if bad:
+        return jsonify(ok=False, code="invalid_field", fields=bad, detail="받는 분 정보를 확인해 주세요"), 400
+    if d.get("save", True):
+        save_profile(p)
+    try:
+        call_tool("request_email_verification", {"email": p["email"]})
+    except (urllib.error.URLError, McpError, ValueError, KeyError) as e:
+        return fail(e)
+    return jsonify(ok=True, email=p["email"])
+
+
+@app.post("/api/order")
+def order():
+    """코드 확인 → 주문서(create_order) → 결제 화면 주소. 결제는 하지 않는다."""
+    d = request.get_json(silent=True) or {}
+    oid = str(d.get("offer_id", ""))
+    if not OFFER_ID.match(oid):
+        return jsonify(ok=False, code="invalid_field", fields=["offer_id"]), 400
+    p, bad = clean_profile(d.get("profile") or load_profile())
+    if bad:
+        return jsonify(ok=False, code="invalid_field", fields=bad, detail="받는 분 정보를 확인해 주세요"), 400
+    key = p["email"].lower()
+    tok = TOKENS.get(key)
+    if not tok or time.time() - tok[1] > TOKEN_TTL:
+        code = re.sub(r"\D", "", str(d.get("code", "")))
+        if len(code) != 8:
+            return jsonify(ok=False, code="code_required", detail="메일로 받은 8자리 코드를 넣어 주세요"), 400
+        try:
+            got = call_tool("confirm_email_verification", {"email": p["email"], "code": code})
+        except (urllib.error.URLError, McpError, ValueError, KeyError) as e:
+            return fail(e)
+        tok = (got["buyer_token"], time.time())
+        TOKENS[key] = tok
+    query = str(d.get("query", "")).strip()[:100]
+    args = {"idempotency_key": str(d.get("idempotency_key") or uuid.uuid4()), "buyer_token": tok[0],
+            "name": p["name"], "phone": p["phone"], "email": p["email"], "address1": p["address1"],
+            "items": [{"offer_id": oid, "qty": 1}]}
+    for k in ("postal_code", "address2"):
+        if p[k]:
+            args[k] = p[k]
+    if query:
+        args["q_request"] = f"피클 미니앱에서 '{query}'(으)로 검색해 이 상품을 골랐습니다."
+    try:
+        o = call_tool("create_order", args)
+    except (urllib.error.URLError, McpError, ValueError, KeyError) as e:
+        return fail(e)
+    total = (o.get("total") or {}).get("amount_minor")
+    if total is None:
+        total = (o.get("quote") or {}).get("total_minor")
+    out = {"order_no": o.get("order_no"), "status": o.get("status"), "total": total,
+           "payment_due_at": o.get("payment_due_at"), "payment_url": o.get("payment_url"),
+           "summary": (o.get("buyer_summary") or {}).get("text"), "idempotency_key": args["idempotency_key"]}
+    if out["payment_url"]:
+        remember({"offer_id": oid, "name": str(d.get("name", ""))[:200], "kind": "payment",
+                  "order_no": out["order_no"], "link": out["payment_url"]})
+    return jsonify(ok=True, order=out)

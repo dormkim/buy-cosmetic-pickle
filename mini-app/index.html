@@ -37,6 +37,19 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
 .trust{list-style:none;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;line-height:1.6;color:var(--muted)}
 .trust li{display:block;border:0;padding:0;margin:0;background:none;box-shadow:none;border-radius:0}
 .trust b{color:var(--fg,inherit);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.buy{font:inherit;font-size:13px;padding:6px 12px;min-height:32px;border-radius:6px}
+#order{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+#order h2{font-size:16px;margin:0 0 4px}
+#order .pick{color:var(--muted);font-size:13px;margin:0 0 10px;overflow-wrap:anywhere}
+#order label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+#order input{width:100%;flex:none;font-size:16px;padding:10px}
+#order input[aria-invalid=true]{border-color:var(--accent)}
+#order .chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--fg);margin-top:10px}
+#order .chk input{width:auto}
+#order .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#order .done dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0;font-size:14px}
+#order .done dt{color:var(--muted)}#order .done dd{margin:0;font-variant-numeric:tabular-nums}
 .btn2{font:inherit;font-size:13px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
 </style>
 </head>
@@ -44,8 +57,8 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
 <h1>Buy Cosmetic</h1>
 <p class="sub">바이코스메틱 가격을 실시간으로 찾아요</p>
 <ul class="trust" aria-label="이 미니앱이 하는 일과 안 하는 일">
-  <li><b>읽기만 해요.</b> 가격 검색과 상품 보기만 하고, 주문이나 결제는 하지 않아요.</li>
-  <li><b>카드·개인정보를 받지 않아요.</b> 결제는 바이코스메틱 결제 화면에서만 해요.</li>
+  <li><b>주문서까지만 만들어요.</b> 결제는 바이코스메틱 결제 화면에서 직접 해요.</li>
+  <li><b>카드 정보를 받지 않아요.</b> 배송지·연락처는 이 기기에만 저장하고, 주문할 때만 바이코스메틱에 보내요.</li>
   <li><b>buy-cosmetic.com에만 연결해요.</b> 코드는 GitHub에 공개돼 있어요.</li>
 </ul>
 <form id="f">
@@ -54,6 +67,7 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
 </form>
 <div id="s" class="status" role="status" aria-live="polite"></div>
 <ul id="list"></ul>
+<section id="order" hidden aria-live="polite"></section>
 <p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.</p>
 <script>
 var won = function (n) { return n == null ? '' : n.toLocaleString('ko-KR') + '원'; };
@@ -66,30 +80,35 @@ function ago(iso) {
   return m < 60 ? m + '분 전 확인' : Math.round(m / 60) + '시간 전 확인';
 }
 var last = [];
+var urls = [];
+function openBox(box, url, chatLine) {
+  var n = urls.push(url) - 1, w = null;
+  try { w = window.open(url, '_blank'); } catch (_) { w = null; }
+  box.innerHTML = '<p>' + (w ? '새 창으로 열었어요. 안 보이면 아래 방법을 써 주세요.' : '이 화면에서는 바로 열리지 않을 수 있어요.') + '</p>' +
+    '<p><b>피클 채팅에 "' + esc(chatLine) + '"</b>라고 하면 링크를 채팅으로 보내 드려요.</p>' +
+    '<p class="url">' + esc(url) + '</p>' +
+    '<button type="button" class="btn2" data-copy="' + n + '">주소 복사</button> ' +
+    '<button type="button" class="btn2" data-here="' + n + '">이 화면에서 열기</button>';
+  box.hidden = false;
+}
 function pick(i) {
   var o = last[i]; if (!o) return;
-  var box = document.getElementById('open' + i);
   fetch('api/pick', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ offer_id: o.offer_id, name: o.name, link: o.link }) }).catch(function () {});
-  var w = null;
-  try { w = window.open(o.link, '_blank'); } catch (_) { w = null; }
-  box.innerHTML = '<p>' + (w ? '새 창으로 열었어요. 안 보이면 아래 방법을 써 주세요.' : '이 화면에서는 바로 열리지 않을 수 있어요.') + '</p>' +
-    '<p><b>피클 채팅에 "방금 고른 상품 링크 보내 줘"</b>라고 하면 링크를 채팅으로 보내 드려요.</p>' +
-    '<p class="url">' + esc(o.link) + '</p>' +
-    '<button type="button" class="btn2" data-copy="' + i + '">주소 복사</button> ' +
-    '<button type="button" class="btn2" data-here="' + i + '">이 화면에서 열기</button>';
-  box.hidden = false;
+  openBox(document.getElementById('open' + i), o.link, '방금 고른 상품 링크 보내 줘');
 }
 document.addEventListener('click', function (e) {
   var t = e.target;
   if (t.dataset.i != null) { pick(Number(t.dataset.i)); return; }
+  if (t.dataset.buy != null) { startOrder(Number(t.dataset.buy)); return; }
+  if (t.dataset.act) { orderAct(t.dataset.act, t); return; }
   if (t.dataset.copy != null) {
-    var u = last[Number(t.dataset.copy)].link;
+    var u = urls[Number(t.dataset.copy)];
     var done = function () { t.textContent = '복사했어요'; };
     try { navigator.clipboard.writeText(u).then(done, function () { selectUrl(t); }); } catch (_) { selectUrl(t); }
     return;
   }
-  if (t.dataset.here != null) { location.href = last[Number(t.dataset.here)].link; }
+  if (t.dataset.here != null) { location.href = urls[Number(t.dataset.here)]; }
 });
 function selectUrl(btn) {
   var p = btn.parentNode.querySelector('.url'); var r = document.createRange(); r.selectNodeContents(p);
@@ -106,7 +125,8 @@ function render(items) {
       '<div class="info"><div class="brand">' + esc(o.brand) + '</div><div class="name">' + esc(o.name) + '</div>' +
       '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
       '<div class="meta">' + ago(o.checked_at) + '</div>' +
-      '<button type="button" class="go" data-i="' + i + '">바이코스메틱에서 보기 →</button>' +
+      '<div class="row"><button type="button" class="go" data-i="' + i + '">바이코스메틱에서 보기 →</button>' +
+      (o.available ? '<button type="button" class="buy" data-buy="' + i + '">주문하기</button>' : '') + '</div>' +
       '<div class="open" id="open' + i + '" hidden></div></div></li>';
   }).join('');
 }
@@ -120,6 +140,94 @@ function search(q) {
     render(d.offers);
   }).catch(function () { b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
 }
+// ---- 주문서까지 (v2). 카드 값은 여기서 받지 않는다.
+var od = null; // { offer, query, key, step }
+var FIELDS = [['name', '받는 분 이름', 'name'], ['phone', '전화번호(숫자만)', 'tel'], ['email', '이메일(인증 코드를 받아요)', 'email'],
+  ['postal_code', '우편번호(선택)', 'postal-code'], ['address1', '주소', 'address-line1'], ['address2', '상세 주소(선택)', 'address-line2']];
+var MSG = { verification_code_invalid: '코드가 맞지 않아요. 메일의 8자리를 다시 확인해 주세요.',
+  verification_code_expired: '코드가 만료됐어요. 코드를 다시 받아 주세요.',
+  mail_rate_limited: '메일을 잠시 보낼 수 없어요. 조금 뒤 다시 받아 주세요.',
+  code_required: '메일로 받은 8자리 코드를 넣어 주세요.', invalid_field: '빨간 칸을 확인해 주세요.',
+  quantity_limit_exceeded: '이 상품은 한 주문에 1개까지예요.', network: '바이코스메틱에 연결하지 못했어요.' };
+function sec() { return document.getElementById('order'); }
+function startOrder(i) {
+  var o = last[i]; if (!o) return;
+  var k = ''; try { k = crypto.randomUUID(); } catch (_) { k = 'pk-' + Date.now() + '-' + Math.random().toString(36).slice(2); }
+  od = { offer: o, query: (document.getElementById('q').value || '').trim(), key: k, step: 'info' };
+  fetch('api/profile').then(function (r) { return r.json(); }).then(function (d) { drawInfo(d.profile || {}); })
+    .catch(function () { drawInfo({}); });
+}
+function head() {
+  return '<h2>주문서 만들기</h2><p class="pick">' + esc(od.offer.name) + ' · ' + won(od.offer.discount_price || od.offer.price) + '</p>';
+}
+function drawInfo(p, bad, msg) {
+  var s = sec(); s.hidden = false;
+  s.innerHTML = head() + FIELDS.map(function (f) {
+    return '<label for="o_' + f[0] + '">' + f[1] + '</label><input id="o_' + f[0] + '" autocomplete="' + f[2] + '" value="' +
+      esc(p[f[0]] || '') + '"' + ((bad || []).indexOf(f[0]) >= 0 ? ' aria-invalid="true"' : '') + '>';
+  }).join('') + '<label class="chk"><input type="checkbox" id="o_save" checked> 이 기기에 저장해서 다음에 채워 두기</label>' +
+    (msg ? '<p class="status err">' + esc(msg) + '</p>' : '') +
+    '<div class="actions"><button type="button" data-act="send">인증 코드 받기</button><button type="button" class="btn2" data-act="close">닫기</button></div>' +
+    '<p class="pick">바이코스메틱 구매자 인증이 20분짜리라, 주문할 때마다 메일로 8자리 코드를 받아요.</p>';
+  s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function profile() {
+  var p = {}; FIELDS.forEach(function (f) { p[f[0]] = document.getElementById('o_' + f[0]).value; }); return p;
+}
+function drawCode(msg) {
+  sec().innerHTML = head() + '<p>' + esc(od.profile.email) + '로 8자리 코드를 보냈어요.</p>' +
+    '<label for="o_code">인증 코드</label><input id="o_code" inputmode="numeric" autocomplete="one-time-code" maxlength="12">' +
+    (msg ? '<p class="status err">' + esc(msg) + '</p>' : '') +
+    '<div class="actions"><button type="button" data-act="make">주문서 만들기</button>' +
+    '<button type="button" class="btn2" data-act="resend">코드 다시 받기</button><button type="button" class="btn2" data-act="back">정보 고치기</button></div>';
+  document.getElementById('o_code').focus();
+}
+function kst(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' (한국 시간)'; }
+  catch (_) { return iso; }
+}
+function drawDone(o) {
+  sec().innerHTML = '<div class="done"><h2>주문서를 만들었어요</h2><dl><dt>상품</dt><dd>' + esc(od.offer.name) + '</dd>' +
+    '<dt>주문 번호</dt><dd>' + esc(o.order_no) + '</dd><dt>결제 금액</dt><dd>' + won(o.total) + '</dd>' +
+    '<dt>결제기한</dt><dd>' + esc(kst(o.payment_due_at)) + '</dd></dl>' +
+    (o.summary ? '<p class="pick" style="white-space:pre-line">' + esc(o.summary) + '</p>' : '') +
+    '<div class="actions"><button type="button" data-act="pay">결제 화면 열기</button></div>' +
+    '<div class="open" id="paybox" hidden></div><p class="pick">카드 정보는 결제 화면에서만 넣어요. 기한이 지나면 주문은 저절로 취소돼요.</p></div>';
+  od.done = o;
+}
+function post(url, body) {
+  return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); });
+}
+function busy(btn, on) { if (btn) { btn.disabled = on; } }
+function orderAct(act, btn) {
+  if (act === 'close') { sec().hidden = true; od = null; return; }
+  if (act === 'back') { drawInfo(od.profile); return; }
+  if (act === 'pay') { openBox(document.getElementById('paybox'), od.done.payment_url, '방금 만든 주문 결제 링크 보내 줘'); return; }
+  if (act === 'send' || act === 'resend') {
+    var p = act === 'send' ? profile() : od.profile;
+    var save = act === 'send' ? document.getElementById('o_save').checked : false;
+    busy(btn, true);
+    post('api/verify/start', Object.assign({ save: save }, p)).then(function (d) {
+      busy(btn, false);
+      if (!d.ok) { drawInfo(p, d.fields, MSG[d.code] || d.detail); return; }
+      od.profile = p; od.profile.email = d.email || p.email; drawCode();
+    }).catch(function () { busy(btn, false); drawInfo(p, [], MSG.network); });
+    return;
+  }
+  if (act === 'make') {
+    busy(btn, true); btn.textContent = '만드는 중…';
+    post('api/order', { offer_id: od.offer.offer_id, name: od.offer.name, query: od.query, profile: od.profile,
+      code: document.getElementById('o_code').value, idempotency_key: od.key }).then(function (d) {
+      if (!d.ok) {
+        if (d.code === 'invalid_field') { drawInfo(od.profile, d.fields, MSG.invalid_field); return; }
+        drawCode(MSG[d.code] || d.detail || '주문서를 만들지 못했어요.'); return;
+      }
+      od.key = d.order.idempotency_key; drawDone(d.order);
+    }).catch(function () { drawCode(MSG.network); });
+  }
+}
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   var q = document.getElementById('q').value.trim();
@@ -127,7 +235,7 @@ document.getElementById('f').addEventListener('submit', function (e) {
   try { localStorage.setItem(key, q); } catch (_) {}
   search(q);
 });
-try { var last = localStorage.getItem(key); if (last) { document.getElementById('q').value = last; } } catch (_) {}
+try { var lastQ = localStorage.getItem(key); if (lastQ) { document.getElementById('q').value = lastQ; } } catch (_) {}
 </script>
 </body>
 </html>
