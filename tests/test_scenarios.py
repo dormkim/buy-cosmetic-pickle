@@ -89,3 +89,8 @@ def test_tools_list_is_fetched_once_and_failure_stays_consistent():
     m = scn.pin_tools(m)
     st = by_id(scn.run(m))
     assert len(calls) == 1 and st["C1"] == "skip"
+
+
+def test_unavailable_offer_without_discount_is_not_judged():
+    st = by_id(scn.run(app_with(lambda q: [OFFER], {"available": False, "discount": {}})))
+    assert st["O2"] == "skip"

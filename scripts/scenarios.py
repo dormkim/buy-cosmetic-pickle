@@ -112,8 +112,10 @@ def run(m):
             shown = [f for f in have if f in d]
             add("M1", "MCP 비교값이 미니앱 화면까지 오나", "pass" if len(shown) == len(have) else "fail",
                 f"몰에 {have}, 미니앱 응답에 {shown}")
-        # 요청한 내용을 적은 주문의 10% 할인은 지금 운영 몰의 약속이다. 없으면 '아직 없음'이 아니라 깨짐.
-        add("O2", "할인 근거(standard 할인)가 실리나", "pass" if d.get("discount_percent") else "fail",
+        # 요청한 내용을 적은 주문의 10% 할인은 지금 운영 몰의 약속이다. 살 수 있는 상품에 없으면 '아직 없음'이 아니라 깨짐.
+        # 살 수 없는 상품(available=false)에는 몰이 할인을 싣지 않는다(get_offer 설명) → 판단하지 않음.
+        o2 = "pass" if d.get("discount_percent") else "fail" if d.get("available") else "skip"
+        add("O2", "할인 근거(standard 할인)가 실리나", o2,
             f"{d.get('discount_percent')}% → {d.get('discount_price')}")
     else:
         add("O1", "상품 하나 보기", "fail", "검색 결과가 없어 못 봄")
