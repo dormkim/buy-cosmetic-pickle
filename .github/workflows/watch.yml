@@ -29,8 +29,8 @@ jobs:
       - run: pip install -r mini-app/requirements.txt pytest
       - run: python -m pytest -q tests
 
+  # unit 이 깨져도 운영 확인은 돈다(가장 알아야 할 날에 결과가 비지 않게).
   live:
-    needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -42,6 +42,7 @@ jobs:
       - name: 몰 도구 계약(운영 tools/list)
         run: MINIAPP_LIVE=1 python -m pytest -q tests/test_contract.py -k live
       - name: 시나리오 행렬(운영, 읽기만)
+        if: success() || failure()
         run: python scripts/scenarios.py --out scenarios.json
       - if: always()
         uses: actions/upload-artifact@v4

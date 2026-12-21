@@ -57,3 +57,19 @@ def test_missing_price_is_fail():
     bad = {**OFFER, "prices": {}}
     st = by_id(scn.run(app_with(lambda q: [bad])))
     assert st["S1"] == "fail"
+
+
+def test_contract_unknown_is_skip_not_fail():
+    m = app_with(lambda q: [OFFER])
+
+    def boom():
+        raise OSError("down")
+
+    m.list_tools = boom
+    st = by_id(scn.run(m))
+    assert st["C1"] == "skip" and "fail" not in st.values()
+
+
+def test_missing_discount_is_fail():
+    st = by_id(scn.run(app_with(lambda q: [OFFER], {"discount": {}})))
+    assert st["O2"] == "fail"

@@ -6,7 +6,7 @@
 
     python3 scripts/scenarios.py --out result.json
 
-상태: pass(됨) · fail(깨짐) · warn(돌지만 손님이 빈 화면을 봄) · pending(몰에 아직 없음) · skip(비밀 값이 없어 못 함)
+상태: pass(됨) · fail(깨짐) · warn(돌지만 손님이 빈 화면을 봄) · pending(몰에 아직 없음) · skip(비밀 값이 없거나 확인 못 함 = 모름)
 종료 코드: fail 이 하나라도 있으면 1.
 """
 import argparse
@@ -57,8 +57,9 @@ def run(m):
     add("H1", "바깥 연결(health)", "pass" if h.get("internet") else "fail", json.dumps(h, ensure_ascii=False)[:200])
 
     comp = (c.get("/api/compat").get_json() or {}).get("compat") or {}
-    add("C1", "이 판과 몰 도구 계약", {True: "pass", False: "fail"}.get(comp.get("ok"), "fail"),
-        "; ".join(comp.get("problems") or []) or comp.get("detail", ""))
+    ok = comp.get("ok")
+    add("C1", "이 판과 몰 도구 계약", "pass" if ok is True else "fail" if ok is False else "skip",
+        "; ".join(comp.get("problems") or []) or ("확인 못 함(모름) " + comp.get("detail", "") if ok is None else ""))
 
     first = None
     for i, q in enumerate(placeholder_words(), 1):
@@ -94,7 +95,8 @@ def run(m):
             shown = [f for f in have if f in d]
             add("M1", "MCP 비교값이 미니앱 화면까지 오나", "pass" if len(shown) == len(have) else "fail",
                 f"몰에 {have}, 미니앱 응답에 {shown}")
-        add("O2", "할인 근거(standard 할인)가 실리나", "pass" if d.get("discount_percent") else "pending",
+        # 요청한 내용을 적은 주문의 10% 할인은 지금 운영 몰의 약속이다. 없으면 '아직 없음'이 아니라 깨짐.
+        add("O2", "할인 근거(standard 할인)가 실리나", "pass" if d.get("discount_percent") else "fail",
             f"{d.get('discount_percent')}% → {d.get('discount_price')}")
     else:
         add("O1", "상품 하나 보기", "fail", "검색 결과가 없어 못 봄")
