@@ -45,7 +45,7 @@ Rules for the agent:
 | 상품을 누르면 바이코스메틱 상품 화면 열기 | 개인정보(이름 · 연락처 · 카드) 받기 · 저장 |
 | 마지막 검색어 하나를 이 화면 안에만 기억 | 다른 사이트로 데이터 보내기 |
 
-백엔드가 부르는 곳은 `https://buy-cosmetic.com/api/mcp` 하나입니다.
+백엔드가 부르는 곳은 `https://buy-cosmetic.com/api/mcp`와 상품 사진(`https://buy-cosmetic.com/img/…`)뿐입니다. 미니앱 화면은 바깥 이미지를 직접 못 불러서, 사진은 백엔드 `/api/img`가 대신 받아 줍니다(바이코스메틱 사진 주소만, 300KB까지).
 허용한 도구는 `search_offers`와 `get_offer` 두 개뿐입니다(`mini-app/app.py`의 `ALLOWED_TOOLS`).
 
 ## 알아 둘 점

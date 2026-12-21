@@ -14,6 +14,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
+UA = "buy-cosmetic-pickle-miniapp/0.2"
 ALLOWED_TOOLS = ("search_offers", "get_offer")  # 이 두 개 말고는 부르지 않는다
 OFFER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$")
 
@@ -27,7 +28,7 @@ def call_tool(name, arguments):
                        "params": {"name": name, "arguments": arguments}}).encode()
     req = urllib.request.Request(MCP_URL, data=body, headers={
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-        "User-Agent": "buy-cosmetic-pickle-miniapp/0.1"})
+        "User-Agent": UA})
     with urllib.request.urlopen(req, timeout=15) as res:
         raw = res.read().decode("utf-8")
     if raw.lstrip().startswith("event:") or "\ndata:" in raw:
@@ -84,6 +85,28 @@ def offer():
     except (urllib.error.URLError, RuntimeError, ValueError, KeyError) as e:
         return jsonify(ok=False, detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), 502
     return jsonify(ok=True, offer=slim(data.get("offer") or data))
+
+
+IMG_PREFIX = SITE + "/img/"
+IMG_MAX = 300 * 1024
+
+
+@app.get("/api/img")
+def img():
+    """미니앱 화면은 바깥 이미지를 직접 못 불러서, 바이코스메틱 상품 사진만 백엔드가 대신 받아 준다."""
+    u = request.args.get("u", "")
+    if not u.startswith(IMG_PREFIX) or ".." in u:
+        return jsonify(ok=False, error="이미지 주소가 아니에요"), 400
+    try:
+        req = urllib.request.Request(u, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            ctype = r.headers.get("Content-Type", "")
+            data = r.read(IMG_MAX + 1)
+    except (urllib.error.URLError, TimeoutError):
+        return jsonify(ok=False, error="이미지를 받지 못했어요"), 502
+    if not ctype.startswith("image/") or len(data) > IMG_MAX:
+        return jsonify(ok=False, error="이미지가 아니거나 너무 커요"), 502
+    return data, 200, {"Content-Type": ctype, "Cache-Control": "public, max-age=3600"}
 
 
 @app.get("/api/health")
