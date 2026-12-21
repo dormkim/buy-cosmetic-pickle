@@ -19,6 +19,7 @@ from flask import Flask, jsonify, request, send_from_directory
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
 UA = "buy-cosmetic-pickle-miniapp/0.6"
+UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
 
@@ -29,7 +30,8 @@ def ua():
         sid = request.headers.get("X-BC-Session", "")
     except RuntimeError:  # 요청 밖(시험 · 진단)
         sid = ""
-    return f"{UA} s/{sid}" if SESSION.match(sid) else UA
+    base = f"{UA} s/{sid}" if SESSION.match(sid) else UA
+    return f"{base} {UA_SUFFIX}" if UA_SUFFIX else base
 # 이 도구들 말고는 부르지 않는다. 결제(pay_order)는 일부러 뺐다 — 카드 값은 바이코스메틱 결제 화면에서만 받는다.
 ALLOWED_TOOLS = ("search_offers", "get_offer", "request_email_verification",
                  "confirm_email_verification", "create_order")
