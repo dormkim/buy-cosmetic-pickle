@@ -5,3 +5,4 @@ __pycache__/
 picks.json
 profile.json
 scenarios.json
+.e2e-out/

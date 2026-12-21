@@ -95,7 +95,7 @@ def slim(o):
         elif field == "volume" and isinstance(value, str):
             item[field] = value
     sources = [dict((k, row[k]) for k in ("source", "price_minor", "checked_at") if k in row)
-               for row in o.get("source_prices") or [] if row.get("source") in ("oliveyoung", "coupang")
+               for row in o.get("source_prices") or [] if isinstance(row, dict) and row.get("source") in ("oliveyoung", "coupang")
                and row.get("available") is not False]
     if sources:
         item["source_prices"] = sources
@@ -110,6 +110,7 @@ def search_options():
                 lists = tool["inputSchema"]["properties"].get("list", {})
                 return jsonify(coupang="coupang" in lists.get("enum", []))
     except (OSError, ValueError, KeyError, RuntimeError):
+        # 도구 계약을 확인하지 못하면 선택 기능인 쿠팡 순위를 숨긴다.
         pass
     return jsonify(coupang=False)
 
@@ -169,7 +170,8 @@ def img():
     return data, 200, {"Content-Type": ctype, "Cache-Control": "public, max-age=3600"}
 
 
-PICKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picks.json")
+DATA_DIR = os.environ.get("MINIAPP_DATA_DIR", app.root_path)
+PICKS = os.path.join(DATA_DIR, "picks.json")
 
 
 @app.post("/api/pick")
@@ -281,8 +283,7 @@ def health():
 
 # ---------------------------------------------------------------- v2: 주문서까지
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-PROFILE = os.path.join(HERE, "profile.json")
+PROFILE = os.path.join(DATA_DIR, "profile.json")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}$")
 # 주문 한 번(idempotency_key)마다 받은 토큰. 같은 주문의 재시도만 코드 없이 쓴다. 파일에 쓰지 않는다.
 TOKENS = {}  # idempotency_key -> (buyer_token, email 소문자, 받은 시각)

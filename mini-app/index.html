@@ -140,18 +140,17 @@ function selectUrl(btn) {
 }
 function comparison(o) {
   var names = {oliveyoung: '올영', coupang: '쿠팡'};
-  var lines = [], savings = [], badges = [], details = [];
+  var lines = [], badges = [], details = [];
   Object.keys(names).forEach(function (key) {
     var rank = (o.ranks || {})[key];
     if (Number.isInteger(rank) && rank > 0) badges.push('<span class="rank">' + names[key] + ' ' + rank + '위</span>');
     var row = (o.source_prices || []).find(function (p) { return p.source === key; });
     if (!row || !Number.isFinite(row.price_minor)) return;
-    if (o.available && Number.isFinite(o.discount_price) && row.price_minor > o.discount_price)
-      savings.push(names[key] + '보다 ' + won(row.price_minor - o.discount_price));
     details.push(names[key] + ' ' + won(row.price_minor) + (row.checked_at ? ' · ' + esc(kst(row.checked_at)) + ' 확인' : ''));
   });
   if (badges.length) lines.push(badges.join(' '));
-  if (savings.length) lines.push(savings.join(' · ') + ' 싸요');
+  if (details.length && o.available && Number.isFinite(o.discount_price))
+    details.push('여기 ' + won(o.discount_price) + '(요청 내용 적으면)');
   var volume = typeof o.volume === 'string' ? o.volume :
     (o.volume && Number.isFinite(o.volume.total) && o.volume.unit ? o.volume.total + o.volume.unit : '');
   var unit = o.unit_price;

@@ -1,5 +1,5 @@
 import importlib.util
-import os
+from unittest.mock import Mock
 import sys
 from pathlib import Path
 
@@ -57,13 +57,22 @@ def test_stop_backend_only_terminates_the_process_it_receives():
     assert process.killed is False
 
 
-def test_backend_environment_does_not_use_saved_recipient_values(monkeypatch):
+def test_default_theme_installs_write_guard_before_navigation(tmp_path):
     runner = load_runner()
-    monkeypatch.setenv("MINIAPP_TEST_EMAIL", "secret@example.com")
-    source = RUNNER.read_text(encoding="utf-8")
-    assert "MINIAPP_TEST_EMAIL" in source
-    assert "write_text" not in source.split("def run_theme", 1)[1].split("def write_report", 1)[0]
-    assert os.environ["MINIAPP_TEST_EMAIL"] == "secret@example.com"
+    browser = Mock()
+    page = browser.new_context.return_value.new_page.return_value
+    installed = []
+
+    def navigate(*args, **kwargs):
+        installed.extend(page.route.call_args_list)
+
+    page.goto.side_effect = navigate
+    runner.run_theme(browser, "http://localhost/", "light", tmp_path, False, runner.RunLog())
+    assert {call.args[0] for call in installed} == {"**/api/verify/**", "**/api/order**"}
+    for call in installed:
+        route = Mock()
+        call.args[1](route)
+        route.abort.assert_called_once_with()
 
 
 def test_default_run_blocks_verify_and_order_paths():

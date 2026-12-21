@@ -3,7 +3,6 @@ import importlib.util
 import json
 import os
 import pathlib
-import sys
 
 import pytest
 
@@ -164,6 +163,11 @@ def test_session_number_goes_into_user_agent_only_when_well_formed(mod):
     assert mod.ua() == mod.UA  # 요청 밖
 
 
+def test_source_prices_skips_invalid_rows(mod):
+    row = {"source": "oliveyoung", "price_minor": 21000}
+    assert mod.slim({"source_prices": [None, "bad", row]})["source_prices"] == [row]
+
+
 def test_comparison_card(mod):
     import subprocess
 
@@ -187,7 +191,7 @@ def test_comparison_card(mod):
                                         json.dumps(item) + "]); console.log(el.innerHTML)"], text=True)
     assert "20,000원" in card(old) and "확인" not in card(old)
     html = card(new)
-    for label in ["올영보다 2,000원 · 쿠팡보다 3,500원 싸요", "올영 2위", "쿠팡 3위",
+    for label in ["올영 20,000원", "쿠팡 21,500원", "여기 18,000원(요청 내용 적으면)", "올영 2위", "쿠팡 3위",
                   "★ 4.7", "리뷰 120개", "50ml", "10ml당 3,600원", "확인"]:
         assert label in html
     assert "싸요" not in card(dict(new, discount_price=22000))
