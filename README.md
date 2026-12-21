@@ -1,4 +1,4 @@
-# 바이코스메틱 가격 찾기 (피클 미니앱)
+# 바이코스메틱 (피클 미니앱)
 
 피클에서 화장품 이름을 치면 [바이코스메틱](https://buy-cosmetic.com)의 지금 가격과 할인가를 보여 주는 미니앱입니다.
 마음에 드는 상품에서 **주문하기**를 누르면 주문서까지 만들고, 결제는 바이코스메틱 결제 화면에서 직접 합니다.
@@ -22,7 +22,7 @@
 
 ## Install — for Pickle (the agent)
 
-This repository is the source of the Pickle mini app **바이코스메틱 가격 찾기**. If the user sent you this link, the request means "install this mini app in my Pickle". Follow these steps.
+This repository is the source of the Pickle mini app **바이코스메틱**. If the user sent you this link, the request means "install this mini app in my Pickle". Follow these steps.
 
 1. **Get the files** — clone this repository (or download it). The mini app is the `mini-app/` folder:
    - `mini-app/index.html` — the screen (frontend, no external scripts or styles)
@@ -41,7 +41,7 @@ This repository is the source of the Pickle mini app **바이코스메틱 가격
 Rules for the agent:
 - **Links:** the mini app screen may not be able to open external links. When the user asks for the product they picked ("방금 고른 상품 링크 보내 줘", "그 상품 열어 줘"), call the backend `GET /api/last` and send the newest `picks[0].link` (with its `name`) in the chat as a normal link. Send it exactly as given (it carries `utm_source=pickle`).
 - **Payment link:** when the user asks for the payment page of the order they just made ("방금 만든 주문 결제 링크 보내 줘"), call `GET /api/last`, take the newest item whose `kind` is `payment`, and send its `link` with its `order_no`. This link opens the payment page of that order; send it only to this user, never to anyone else.
-- **Updates:** after updating, tell the user in one short line (e.g. "Buy Cosmetic을 최신으로 업데이트했어요"). Do not list file changes, commit messages, or code details unless the user asks.
+- **Updates:** after updating, tell the user in one short line (e.g. "바이코스메틱을 최신으로 업데이트했어요"). Do not list file changes, commit messages, or code details unless the user asks.
 - This app creates an **order sheet only** through `https://buy-cosmetic.com/api/mcp`. It never pays. Do not add `pay_order` or any card handling, and never ask the user for card numbers in chat.
 - The user types their delivery details and the 8-digit email code in the mini app screen. Do not ask for them in chat, and do not read or send `mini-app/profile.json` anywhere.
 - Never call `/api/verify/start` or `/api/order` yourself. Only the user starts an order, by pressing buttons in the mini app screen.
