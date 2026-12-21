@@ -70,6 +70,13 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
 <section id="order" hidden aria-live="polite"></section>
 <p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.</p>
 <script>
+// 화면을 열 때마다 새로 만드는 무작위 번호. 이 화면의 요청을 한 세션으로 묶어 단계를 세는 데만 쓴다.
+var SID = (function () { var a = new Uint8Array(4); try { crypto.getRandomValues(a); } catch (_) { for (var i = 0; i < 4; i++) a[i] = Math.random() * 256; }
+  return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); })();
+var _fetch = window.fetch.bind(window);
+window.fetch = function (url, opt) {
+  opt = opt || {}; var h = new Headers(opt.headers || {}); h.set('X-BC-Session', SID); opt.headers = h; return _fetch(url, opt);
+};
 var won = function (n) { return typeof n === 'number' && isFinite(n) ? n.toLocaleString('ko-KR') + '원' : ''; };
 var safeUrl = function (u) { return typeof u === 'string' && u.indexOf('https://buy-cosmetic.com/') === 0 ? u : ''; };
 var newKey = function () { try { return crypto.randomUUID(); } catch (_) { return 'pk-' + Date.now() + '-' + Math.random().toString(36).slice(2); } };

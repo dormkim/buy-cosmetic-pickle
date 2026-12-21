@@ -18,7 +18,18 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.4"
+UA = "buy-cosmetic-pickle-miniapp/0.5"
+SESSION = re.compile(r"^[a-f0-9]{8}$")
+
+
+def ua():
+    """화면이 열릴 때 만든 무작위 세션 번호(s)를 UA 끝에 붙인다. 사람 정보가 아니고 화면을 열 때마다 바뀐다.
+    바이코스메틱 서버는 UA 를 이미 기록하므로, 서버를 고치지 않고 검색부터 주문까지 한 세션으로 이어 볼 수 있다."""
+    try:
+        sid = request.headers.get("X-BC-Session", "")
+    except RuntimeError:  # 요청 밖(시험 · 진단)
+        sid = ""
+    return f"{UA} s/{sid}" if SESSION.match(sid) else UA
 # 이 도구들 말고는 부르지 않는다. 결제(pay_order)는 일부러 뺐다 — 카드 값은 바이코스메틱 결제 화면에서만 받는다.
 ALLOWED_TOOLS = ("search_offers", "get_offer", "request_email_verification",
                  "confirm_email_verification", "create_order")
@@ -43,7 +54,7 @@ def call_tool(name, arguments):
                        "params": {"name": name, "arguments": arguments}}).encode()
     req = urllib.request.Request(MCP_URL, data=body, headers={
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-        "User-Agent": UA})
+        "User-Agent": ua()})
     with urllib.request.urlopen(req, timeout=15) as res:
         raw = res.read().decode("utf-8")
     if raw.lstrip().startswith("event:") or "\ndata:" in raw:
@@ -113,7 +124,7 @@ def img():
     if not u.startswith(IMG_PREFIX) or ".." in u:
         return jsonify(ok=False, error="이미지 주소가 아니에요"), 400
     try:
-        req = urllib.request.Request(u, headers={"User-Agent": UA})
+        req = urllib.request.Request(u, headers={"User-Agent": ua()})
         with urllib.request.urlopen(req, timeout=10) as r:
             ctype = r.headers.get("Content-Type", "")
             data = r.read(IMG_MAX + 1)

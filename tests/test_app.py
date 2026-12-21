@@ -154,3 +154,11 @@ def test_missing_code_asks_for_it(mod):
     c = mod.app.test_client()
     r = c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD})
     assert r.status_code == 400 and r.get_json()["code"] == "code_required"
+
+
+def test_session_number_goes_into_user_agent_only_when_well_formed(mod):
+    with mod.app.test_request_context("/", headers={"X-BC-Session": "a1b2c3d4"}):
+        assert mod.ua() == mod.UA + " s/a1b2c3d4"
+    with mod.app.test_request_context("/", headers={"X-BC-Session": "zz; Evil/1"}):
+        assert mod.ua() == mod.UA
+    assert mod.ua() == mod.UA  # 요청 밖
