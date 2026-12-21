@@ -210,3 +210,15 @@ def test_ranked_search_uses_server_options(mod, monkeypatch, options, supported)
         return {"offers": []}
     monkeypatch.setattr(mod, "call_tool", search)
     assert client.get("/api/search?q=세럼" + ("&list=coupang" if supported else "")).json["ok"]
+
+
+def test_discount_percent_is_escaped(mod):
+    import subprocess
+    script = APP.with_name("index.html").read_text().split("<script>")[1].split("</script>")[0]
+    harness = """const el = {addEventListener() {}};
+    global.document = {getElementById: () => el, addEventListener() {}};
+    global.window = global;"""
+    item = {"name": "세럼", "available": True, "price": 20000, "discount_price": 18000,
+            "discount_percent": "<img src=x onerror=alert(1)>"}
+    html = subprocess.check_output(["node", "-e", harness + script + "\nrender([" + json.dumps(item) + "]); console.log(el.innerHTML)"], text=True)
+    assert "<img src=x" not in html and "&lt;img" in html

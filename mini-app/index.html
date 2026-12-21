@@ -160,7 +160,7 @@ function render(items) {
   last = items;
   ul.innerHTML = items.map(function (o, i) {
     var price = o.discount_price
-      ? '<s>' + won(o.price) + '</s><b>' + won(o.discount_price) + '</b> <span class="brand">' + o.discount_percent + '%</span>'
+      ? '<s>' + won(o.price) + '</s><b>' + won(o.discount_price) + '</b> <span class="brand">' + esc(o.discount_percent) + '%</span>'
       : won(o.price);
     return '<li>' + (o.image ? '<img src="api/img?u=' + encodeURIComponent(o.image) + '" alt="" loading="lazy">' : '<img alt="">') +
       '<div class="info"><div class="brand">' + esc(o.brand) + '</div><div class="name">' + esc(o.name) + '</div>' +

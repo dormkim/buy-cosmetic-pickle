@@ -58,7 +58,7 @@ Rules for the agent:
 
 백엔드가 접속하는 주소는 `https://buy-cosmetic.com/api/mcp`와 상품 사진(`https://buy-cosmetic.com/img/…`)뿐입니다. 미니앱 화면은 외부 이미지를 직접 못 불러서, 사진은 백엔드 `/api/img`가 대신 받아 줍니다(바이코스메틱 사진 주소만, 300KB까지).
 단계를 세려고, 화면을 열 때마다 새로 만드는 무작위 번호 8자리를 요청의 User-Agent 끝(`s/…`)에 붙입니다. 사람 정보가 아니고 저장하지 않으며, 화면을 다시 열면 바뀝니다.
-허용한 도구는 `search_offers` · `get_offer` · `request_email_verification` · `confirm_email_verification` · `create_order` · `get_payment_url` 여섯 개입니다(`mini-app/app.py`의 `ALLOWED_TOOLS`). 바이코스메틱 구매자 인증은 20분짜리라 주문할 때마다 메일 코드를 한 번 받습니다.
+허용한 도구는 `search_offers` · `get_offer` · `request_email_verification` · `confirm_email_verification` · `create_order` 다섯 개입니다(결제 주소 다시 받기 `get_payment_url` 은 쓰지 않습니다)(`mini-app/app.py`의 `ALLOWED_TOOLS`). 바이코스메틱 구매자 인증은 20분짜리라 주문할 때마다 메일 코드를 한 번 받습니다.
 
 ## 알아 둘 점
 
