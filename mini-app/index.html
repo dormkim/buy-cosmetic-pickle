@@ -31,6 +31,10 @@ li img{width:76px;height:76px;object-fit:cover;border-radius:8px;flex:none;backg
 a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text-decoration:none}
 .sold{color:var(--muted)}
 .note{color:var(--muted);font-size:12px;margin-top:16px}
+.go{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;margin-top:6px}
+.open{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.5}
+.open p{margin:0 0 6px}.open .url{word-break:break-all;user-select:all;-webkit-user-select:all;opacity:.85}
+.btn2{font:inherit;font-size:13px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
 </style>
 </head>
 <body>
@@ -53,9 +57,40 @@ function ago(iso) {
   var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 60 ? m + '분 전 확인' : Math.round(m / 60) + '시간 전 확인';
 }
+var last = [];
+function pick(i) {
+  var o = last[i]; if (!o) return;
+  var box = document.getElementById('open' + i);
+  fetch('api/pick', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ offer_id: o.offer_id, name: o.name, link: o.link }) }).catch(function () {});
+  var w = null;
+  try { w = window.open(o.link, '_blank'); } catch (_) { w = null; }
+  box.innerHTML = '<p>' + (w ? '새 창으로 열었어요. 안 보이면 아래 방법을 써 주세요.' : '이 화면에서는 바로 열리지 않을 수 있어요.') + '</p>' +
+    '<p><b>피클 채팅에 "방금 고른 상품 링크 보내 줘"</b>라고 하면 링크를 채팅으로 보내 드려요.</p>' +
+    '<p class="url">' + esc(o.link) + '</p>' +
+    '<button type="button" class="btn2" data-copy="' + i + '">주소 복사</button> ' +
+    '<button type="button" class="btn2" data-here="' + i + '">이 화면에서 열기</button>';
+  box.hidden = false;
+}
+document.addEventListener('click', function (e) {
+  var t = e.target;
+  if (t.dataset.i != null) { pick(Number(t.dataset.i)); return; }
+  if (t.dataset.copy != null) {
+    var u = last[Number(t.dataset.copy)].link;
+    var done = function () { t.textContent = '복사했어요'; };
+    try { navigator.clipboard.writeText(u).then(done, function () { selectUrl(t); }); } catch (_) { selectUrl(t); }
+    return;
+  }
+  if (t.dataset.here != null) { location.href = last[Number(t.dataset.here)].link; }
+});
+function selectUrl(btn) {
+  var p = btn.parentNode.querySelector('.url'); var r = document.createRange(); r.selectNodeContents(p);
+  var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = '주소를 길게 눌러 복사해 주세요';
+}
 function render(items) {
   var ul = document.getElementById('list');
-  ul.innerHTML = items.map(function (o) {
+  last = items;
+  ul.innerHTML = items.map(function (o, i) {
     var price = o.discount_price
       ? '<s>' + won(o.price) + '</s><b>' + won(o.discount_price) + '</b> <span class="brand">' + o.discount_percent + '%</span>'
       : won(o.price);
@@ -63,7 +98,8 @@ function render(items) {
       '<div class="info"><div class="brand">' + esc(o.brand) + '</div><div class="name">' + esc(o.name) + '</div>' +
       '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
       '<div class="meta">' + ago(o.checked_at) + '</div>' +
-      '<a class="go" href="' + esc(o.link) + '" target="_blank" rel="noopener">바이코스메틱에서 보기 →</a></div></li>';
+      '<button type="button" class="go" data-i="' + i + '">바이코스메틱에서 보기 →</button>' +
+      '<div class="open" id="open' + i + '" hidden></div></div></li>';
   }).join('');
 }
 function search(q) {

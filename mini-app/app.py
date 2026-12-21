@@ -6,6 +6,7 @@
 """
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -107,6 +108,35 @@ def img():
     if not ctype.startswith("image/") or len(data) > IMG_MAX:
         return jsonify(ok=False, error="이미지가 아니거나 너무 커요"), 502
     return data, 200, {"Content-Type": ctype, "Cache-Control": "public, max-age=3600"}
+
+
+PICKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "picks.json")
+
+
+@app.post("/api/pick")
+def pick():
+    """화면에서 고른 상품을 기억한다. 미니앱 화면에서 링크가 안 열릴 때 피클이 이걸 읽어 채팅으로 링크를 보낸다."""
+    d = request.get_json(silent=True) or {}
+    oid = str(d.get("offer_id", ""))
+    if not OFFER_ID.match(oid):
+        return jsonify(ok=False), 400
+    item = {"offer_id": oid, "name": str(d.get("name", ""))[:200],
+            "link": f"{SITE}/o/{oid}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle"}
+    try:
+        old = json.load(open(PICKS, encoding="utf-8"))
+    except (OSError, ValueError):
+        old = []
+    json.dump(([item] + [x for x in old if x.get("offer_id") != oid])[:5], open(PICKS, "w", encoding="utf-8"), ensure_ascii=False)
+    return jsonify(ok=True)
+
+
+@app.get("/api/last")
+def last_picks():
+    """최근에 고른 상품(최대 5개, 최신 먼저). 피클이 사용자에게 링크를 보낼 때 쓴다."""
+    try:
+        return jsonify(ok=True, picks=json.load(open(PICKS, encoding="utf-8")))
+    except (OSError, ValueError):
+        return jsonify(ok=True, picks=[])
 
 
 @app.get("/api/health")

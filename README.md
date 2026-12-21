@@ -33,6 +33,8 @@ This repository is the source of the Pickle mini app **바이코스메틱 가격
 4. **Updating** — when the user asks to update, pull this repository again and run `mini-app update <id> --file <folder>/mini-app/index.html` (follow `mini-app --help` for the exact flags in this Pickle).
 
 Rules for the agent:
+- **Links:** the mini app screen may not be able to open external links. When the user asks for the product they picked ("방금 고른 상품 링크 보내 줘", "그 상품 열어 줘"), call the backend `GET /api/last` and send the newest `picks[0].link` (with its `name`) in the chat as a normal link. Send it exactly as given (it carries `utm_source=pickle`).
+- **Updates:** after updating, tell the user in one short line (e.g. "Buy Cosmetic을 최신으로 업데이트했어요"). Do not list file changes, commit messages, or code details unless the user asks.
 - This app only **reads** prices (`search_offers`, `get_offer` on `https://buy-cosmetic.com/api/mcp`). It never orders, pays, or sends personal data. Do not add ordering or payment calls.
 - Do not ask the user for an account, card, phone number, or address for this app.
 - Do not declare schedules for this app unless the user asks.
