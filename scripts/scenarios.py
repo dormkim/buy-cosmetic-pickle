@@ -119,7 +119,7 @@ def run(m):
         # 요청한 내용을 적은 주문의 10% 할인은 지금 운영 몰의 약속이다. 살 수 있는 상품에 없으면 '아직 없음'이 아니라 깨짐.
         # 살 수 없는 상품(available=false)에는 몰이 할인을 싣지 않는다(get_offer 설명) → 판단하지 않음.
         # 0% 도 깨짐으로 본다: 몰 약속은 standard 10% 라 0 이면 할인이 빠진 것과 같다.
-        o2 = "pass" if d.get("discount_percent") else "fail" if d.get("available") else "skip"
+        o2 = "pass" if d.get("discount_percent") else "skip" if d.get("available") is False else "fail"
         add("O2", "할인 근거(standard 할인)가 실리나", o2,
             f"{d.get('discount_percent')}% → {d.get('discount_price')}")
     else:
