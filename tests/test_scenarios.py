@@ -94,3 +94,20 @@ def test_tools_list_is_fetched_once_and_failure_stays_consistent():
 def test_unavailable_offer_without_discount_is_not_judged():
     st = by_id(scn.run(app_with(lambda q: [OFFER], {"available": False, "discount": {}})))
     assert st["O2"] == "skip"
+
+
+def test_get_offer_failure_does_not_break_the_matrix():
+    m = app_with(lambda q: [OFFER])
+    real = m.call_tool
+    n = {"get_offer": 0}
+
+    def flaky(name, args):
+        if name == "get_offer":
+            n["get_offer"] += 1
+            if n["get_offer"] == 2:  # 화면용 첫 호출은 되고, 비교값 확인 호출만 끊김
+                raise OSError("reset")
+        return real(name, args)
+
+    m.call_tool = flaky
+    st = by_id(scn.run(m))
+    assert st["M1"] == "skip" and st["O2"] == "pass" and st["P1"] == "skip"

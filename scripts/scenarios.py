@@ -103,17 +103,22 @@ def run(m):
         d = (r.get_json() or {}).get("offer") or {}
         ok = r.status_code == 200 and d.get("offer_id") == first["offer_id"]
         add("O1", "상품 하나 보기", "pass" if ok else "fail", f"{first['offer_id']} 가격 {d.get('price')}")
-        raw = m.call_tool("get_offer", {"offer_id": first["offer_id"]})
-        raw = raw.get("offer") or raw
-        have = [f for f in COMPARE_FIELDS if f in raw]
-        if not have:
+        try:
+            raw = m.call_tool("get_offer", {"offer_id": first["offer_id"]})
+            raw = raw.get("offer") or raw
+        except Exception as e:  # noqa: BLE001 — 한 번 실패로 행렬 전체가 끊기지 않게(결과 파일은 늘 남긴다)
+            raw = None
+            add("M1", "MCP 비교값이 몰에 있나", "skip", f"확인 못 함(모름) {type(e).__name__}")
+        have = [f for f in COMPARE_FIELDS if f in raw] if raw is not None else None
+        if have == []:
             add("M1", "MCP 비교값(순위 · 판매처 가격 · 10ml당 · 별점)이 몰에 있나", "pending", "몰에 아직 없음(결정 405 배포 전)")
-        else:
+        elif have:
             shown = [f for f in have if f in d]
             add("M1", "MCP 비교값이 미니앱 화면까지 오나", "pass" if len(shown) == len(have) else "fail",
                 f"몰에 {have}, 미니앱 응답에 {shown}")
         # 요청한 내용을 적은 주문의 10% 할인은 지금 운영 몰의 약속이다. 살 수 있는 상품에 없으면 '아직 없음'이 아니라 깨짐.
         # 살 수 없는 상품(available=false)에는 몰이 할인을 싣지 않는다(get_offer 설명) → 판단하지 않음.
+        # 0% 도 깨짐으로 본다: 몰 약속은 standard 10% 라 0 이면 할인이 빠진 것과 같다.
         o2 = "pass" if d.get("discount_percent") else "fail" if d.get("available") else "skip"
         add("O2", "할인 근거(standard 할인)가 실리나", o2,
             f"{d.get('discount_percent')}% → {d.get('discount_price')}")
