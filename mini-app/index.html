@@ -27,6 +27,7 @@ li img{width:76px;height:76px;object-fit:cover;border-radius:8px;flex:none;backg
 .price{font-variant-numeric:tabular-nums}
 .price s{color:var(--muted);font-size:12px;margin-right:6px}
 .price b{color:var(--accent)}
+.rank{display:inline-block;padding:2px 6px;border:1px solid var(--line);border-radius:6px;font-size:12px}
 .meta{color:var(--muted);font-size:12px;margin-top:4px}
 a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text-decoration:none}
 .sold{color:var(--muted)}
@@ -66,6 +67,7 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
   <button id="b" type="submit">찾기</button>
 </form>
 <div id="s" class="status" role="status" aria-live="polite"></div>
+<button id="ranking" type="button" hidden>쿠팡 랭킹 순</button>
 <ul id="list"></ul>
 <section id="order" hidden aria-live="polite"></section>
 <p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.</p>
@@ -128,6 +130,31 @@ function selectUrl(btn) {
   var p = btn.parentNode.querySelector('.url'); var r = document.createRange(); r.selectNodeContents(p);
   var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = '주소를 길게 눌러 복사해 주세요';
 }
+function comparison(o) {
+  var names = {oliveyoung: '올영', coupang: '쿠팡'};
+  var lines = [], savings = [], badges = [], details = [];
+  Object.keys(names).forEach(function (key) {
+    var rank = (o.ranks || {})[key];
+    if (Number.isInteger(rank) && rank > 0) badges.push('<span class="rank">' + names[key] + ' ' + rank + '위</span>');
+    var row = (o.source_prices || []).find(function (p) { return p.source === key; });
+    if (!row || !Number.isFinite(row.price_minor)) return;
+    if (o.available && Number.isFinite(o.discount_price) && row.price_minor > o.discount_price)
+      savings.push(names[key] + '보다 ' + won(row.price_minor - o.discount_price));
+    details.push(names[key] + ' ' + won(row.price_minor) + (row.checked_at ? ' · ' + esc(kst(row.checked_at)) + ' 확인' : ''));
+  });
+  if (badges.length) lines.push(badges.join(' '));
+  if (savings.length) lines.push(savings.join(' · ') + ' 싸요');
+  var volume = typeof o.volume === 'string' ? o.volume :
+    (o.volume && Number.isFinite(o.volume.total) && o.volume.unit ? o.volume.total + o.volume.unit : '');
+  var unit = o.unit_price;
+  var size = [esc(volume)];
+  if (unit && unit.per === '10ml' && Number.isFinite(unit.discounted_minor)) size.push('10ml당 ' + won(unit.discounted_minor));
+  if (size.some(Boolean)) lines.push(size.filter(Boolean).join(' · '));
+  if (o.rating && Number.isFinite(o.rating.score) && Number.isInteger(o.rating.count))
+    lines.push('★ ' + o.rating.score + ' · 리뷰 ' + o.rating.count.toLocaleString('ko-KR') + '개');
+  return lines.map(function (line) { return '<div>' + line + '</div>'; }).join('') +
+    details.map(function (line) { return '<div class="meta">' + line + '</div>'; }).join('');
+}
 function render(items) {
   var ul = document.getElementById('list');
   last = items;
@@ -138,21 +165,30 @@ function render(items) {
     return '<li>' + (o.image ? '<img src="api/img?u=' + encodeURIComponent(o.image) + '" alt="" loading="lazy">' : '<img alt="">') +
       '<div class="info"><div class="brand">' + esc(o.brand) + '</div><div class="name">' + esc(o.name) + '</div>' +
       '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
-      '<div class="meta">' + ago(o.checked_at) + '</div>' +
+      comparison(o) + '<div class="meta">' + ago(o.checked_at) + '</div>' +
       '<div class="row"><button type="button" class="go" data-i="' + i + '">바이코스메틱에서 보기 →</button>' +
       (o.available ? '<button type="button" class="buy" data-buy="' + i + '">주문하기</button>' : '') + '</div>' +
       '<div class="open" id="open' + i + '" hidden></div></div></li>';
   }).join('');
 }
-function search(q) {
-  var b = document.getElementById('b'); b.disabled = true; setStatus('찾는 중이에요…');
-  fetch('api/search?q=' + encodeURIComponent(q)).then(function (r) { return r.json(); }).then(function (d) {
-    b.disabled = false;
+var ranking = document.getElementById('ranking');
+fetch('api/search-options').then(function (r) { return r.json(); }).then(function (options) {
+  ranking.hidden = options.coupang !== true;
+}).catch(function () {});
+ranking.addEventListener('click', function () {
+  var q = document.getElementById('q').value.trim();
+  if (q) search(q, true);
+  else document.getElementById('q').focus();
+});
+function search(q, ranked) {
+  var b = document.getElementById('b'); ranking.disabled = b.disabled = true; setStatus('찾는 중이에요…');
+  fetch('api/search?q=' + encodeURIComponent(q) + (ranked ? '&list=coupang' : '')).then(function (r) { return r.json(); }).then(function (d) {
+    ranking.disabled = b.disabled = false;
     if (!d.ok) { setStatus(d.detail || '찾지 못했어요', true); render([]); return; }
     if (!d.offers.length) { setStatus('맞는 상품이 없어요. 브랜드나 상품 이름으로 찾아 주세요.'); render([]); return; }
     setStatus(d.offers.length + '개' + (d.query_match === 'all' ? '' : ' (낱말 일부만 맞은 결과 포함)'));
     render(d.offers);
-  }).catch(function () { b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
+  }).catch(function () { ranking.disabled = b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
 }
 // ---- 주문서까지 (v2). 카드 값은 여기서 받지 않는다.
 var od = null; // { offer, query, key, step }

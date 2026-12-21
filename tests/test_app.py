@@ -162,3 +162,51 @@ def test_session_number_goes_into_user_agent_only_when_well_formed(mod):
     with mod.app.test_request_context("/", headers={"X-BC-Session": "zz; Evil/1"}):
         assert mod.ua() == mod.UA
     assert mod.ua() == mod.UA  # 요청 밖
+
+
+def test_comparison_card(mod):
+    import subprocess
+
+    offer = {"name": "수분 세럼", "available": True, "prices": {"list": 20000},
+             "discount": {"tiers": [{"tier": "standard", "percent": 10, "unit_price_minor": 18000}]}}
+    old = mod.slim(offer)
+    fields = {"ranks": {"oliveyoung": 2, "coupang": 3},
+              "source_prices": [{"source": source, "price_minor": price, "checked_at": "2026-12-21T10:00:00Z"}
+                                for source, price in [("oliveyoung", 20000), ("coupang", 21500)]],
+              "rating": {"score": 4.7, "count": 120}, "volume": {"total": 50, "unit": "ml"},
+              "unit_price": {"per": "10ml", "discounted_minor": 3600}}
+    new = mod.slim({**offer, **fields, "source_prices": [dict(p, url="https://example.org") for p in fields["source_prices"]]})
+    assert fields.keys().isdisjoint(old)
+    assert {k: new[k] for k in fields} == fields
+    script = APP.with_name("index.html").read_text().split("<script>")[1].split("</script>")[0]
+    harness = """const el = {addEventListener() {}};
+    global.document = {getElementById: () => el, addEventListener() {}};
+    global.window = global;"""
+    def card(item):
+        return subprocess.check_output(["node", "-e", harness + script + "\nrender([" +
+                                        json.dumps(item) + "]); console.log(el.innerHTML)"], text=True)
+    assert "20,000원" in card(old) and "확인" not in card(old)
+    html = card(new)
+    for label in ["올영보다 2,000원 · 쿠팡보다 3,500원 싸요", "올영 2위", "쿠팡 3위",
+                  "★ 4.7", "리뷰 120개", "50ml", "10ml당 3,600원", "확인"]:
+        assert label in html
+    assert "싸요" not in card(dict(new, discount_price=22000))
+    assert "싸요" not in card(dict(new, discount_price=None))
+    assert "위" not in card(old) and "10ml당" not in card(old)
+
+
+@pytest.mark.parametrize("options,supported", [({}, False), ({"enum": ["oliveyoung"]}, False),
+                                              ({"enum": ["oliveyoung", "coupang"]}, True)])
+def test_ranked_search_uses_server_options(mod, monkeypatch, options, supported):
+    def rpc(method, params):
+        assert method == "tools/list" and params == {}
+        return {"tools": [{"name": "search_offers", "inputSchema": {"properties": {"list": options}}}]}
+    monkeypatch.setattr(mod, "rpc", rpc)
+    client = mod.app.test_client()
+    assert client.get("/api/search-options").json == {"coupang": supported}
+    def search(name, args):
+        assert name == "search_offers"
+        assert args == ({"q": "세럼", "list": "coupang"} if supported else {"q": "세럼"})
+        return {"offers": []}
+    monkeypatch.setattr(mod, "call_tool", search)
+    assert client.get("/api/search?q=세럼" + ("&list=coupang" if supported else "")).json["ok"]

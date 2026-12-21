@@ -18,7 +18,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.5"
+UA = "buy-cosmetic-pickle-miniapp/0.6"
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
 
@@ -47,11 +47,8 @@ class McpError(RuntimeError):
         self.data = data or {}
 
 
-def call_tool(name, arguments):
-    if name not in ALLOWED_TOOLS:
-        raise ValueError("허용하지 않은 도구")
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                       "params": {"name": name, "arguments": arguments}}).encode()
+def rpc(method, params):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = urllib.request.Request(MCP_URL, data=body, headers={
         "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
         "User-Agent": ua()})
@@ -59,7 +56,13 @@ def call_tool(name, arguments):
         raw = res.read().decode("utf-8")
     if raw.lstrip().startswith("event:") or "\ndata:" in raw:
         raw = [x[5:] for x in raw.splitlines() if x.startswith("data:")][-1]
-    result = json.loads(raw).get("result") or {}
+    return json.loads(raw).get("result") or {}
+
+
+def call_tool(name, arguments):
+    if name not in ALLOWED_TOOLS:
+        raise ValueError("허용하지 않은 도구")
+    result = rpc("tools/call", {"name": name, "arguments": arguments})
     data = result.get("structuredContent") or json.loads(result["content"][0]["text"])
     if result.get("isError"):
         raise McpError(str(data.get("error") or data.get("code") or "error"), str(data.get("message", "오류")), data)
@@ -69,7 +72,7 @@ def call_tool(name, arguments):
 def slim(o):
     tiers = (o.get("discount") or {}).get("tiers") or []
     std = next((t for t in tiers if t.get("tier") == "standard"), None)
-    return {
+    item = {
         "offer_id": o.get("offer_id"),
         "name": o.get("name"),
         "brand": o.get("brand"),
@@ -81,6 +84,32 @@ def slim(o):
         "checked_at": o.get("price_checked_at"),
         "link": f"{SITE}/o/{o.get('offer_id')}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle",
     }
+
+    for field, keys in (("ranks", ("oliveyoung", "coupang")), ("rating", ("score", "count")),
+                        ("volume", ("total", "unit")), ("unit_price", ("per", "discounted_minor"))):
+        value = o.get(field)
+        if isinstance(value, dict):
+            item[field] = {k: value[k] for k in keys if value.get(k) is not None}
+        elif field == "volume" and isinstance(value, str):
+            item[field] = value
+    sources = [dict((k, row[k]) for k in ("source", "price_minor", "checked_at") if k in row)
+               for row in o.get("source_prices") or [] if row.get("source") in ("oliveyoung", "coupang")
+               and row.get("available") is not False]
+    if sources:
+        item["source_prices"] = sources
+    return item
+
+
+@app.get("/api/search-options")
+def search_options():
+    try:
+        for tool in rpc("tools/list", {}).get("tools", []):
+            if tool.get("name") == "search_offers":
+                lists = tool["inputSchema"]["properties"].get("list", {})
+                return jsonify(coupang="coupang" in lists.get("enum", []))
+    except (OSError, ValueError, KeyError, RuntimeError):
+        pass
+    return jsonify(coupang=False)
 
 
 @app.get("/")
@@ -94,7 +123,10 @@ def search():
     if not q:
         return jsonify(ok=False, detail="찾을 낱말을 넣어 주세요"), 400
     try:
-        data = call_tool("search_offers", {"q": q})
+        args = {"q": q}
+        if request.args.get("list") == "coupang":
+            args["list"] = "coupang"
+        data = call_tool("search_offers", args)
     except (urllib.error.URLError, RuntimeError, ValueError, KeyError) as e:
         return jsonify(ok=False, detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), 502
     return jsonify(ok=True, query_match=data.get("query_match"),
