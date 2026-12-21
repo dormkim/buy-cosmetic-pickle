@@ -64,3 +64,35 @@ def test_backend_environment_does_not_use_saved_recipient_values(monkeypatch):
     assert "MINIAPP_TEST_EMAIL" in source
     assert "write_text" not in source.split("def run_theme", 1)[1].split("def write_report", 1)[0]
     assert os.environ["MINIAPP_TEST_EMAIL"] == "secret@example.com"
+
+
+def test_default_run_blocks_verify_and_order_paths():
+    runner = load_runner()
+
+    class Route:
+        def __init__(self, url):
+            self.request = type("Req", (), {"url": url})()
+            self.aborted = False
+
+        def abort(self):
+            self.aborted = True
+
+    class Page:
+        def __init__(self):
+            self.handlers = {}
+
+        def route(self, pattern, handler):
+            self.handlers[pattern] = handler
+
+    page, hits = Page(), []
+    runner.block_writes(page, hits)
+    assert set(page.handlers) == {"**/api/verify/**", "**/api/order**"}
+    route = Route("http://127.0.0.1:1/api/verify/start")
+    page.handlers["**/api/verify/**"](route)
+    assert route.aborted and hits == ["http://127.0.0.1:1/api/verify/start"]
+
+
+def test_mcp_url_is_fixed_to_buy_cosmetic():
+    source = (RUNNER.parents[2] / "mini-app" / "app.py").read_text(encoding="utf-8")
+    assert 'MCP_URL = "https://buy-cosmetic.com/api/mcp"' in source
+    assert "MINIAPP_MCP_URL" not in source

@@ -16,7 +16,7 @@ import uuid
 
 from flask import Flask, jsonify, request, send_from_directory
 
-MCP_URL = os.environ.get("MINIAPP_MCP_URL", "https://buy-cosmetic.com/api/mcp")
+MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
 UA = "buy-cosmetic-pickle-miniapp/0.5"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()

@@ -74,6 +74,18 @@ def text_contains(page: Any, text: str) -> bool:
     return page.get_by_text(text, exact=False).count() > 0
 
 
+WRITE_PATHS = ("/api/verify/", "/api/order")
+
+
+def block_writes(page: Any, hits: list[str]) -> None:
+    """기본 실행: 인증 메일 · 주문서를 만드는 백엔드 경로를 브라우저에서 끊고 부른 주소를 hits 에 적는다."""
+    def handle(route: Any) -> None:
+        hits.append(route.request.url)
+        route.abort()
+    for path in WRITE_PATHS:
+        page.route(f"**{path}**", handle)
+
+
 def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
               order: bool, log: RunLog) -> None:
     context = browser.new_context(viewport={"width": 390, "height": 844},
@@ -83,6 +95,9 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
     page.on("console", lambda message: page_errors.append(message.text) if message.type == "error" else None)
     page.on("pageerror", lambda error: page_errors.append(str(error)))
     prefix = color_scheme
+    write_hits: list[str] = []
+    if not order:
+        block_writes(page, write_hits)
 
     step_number = 0
 
@@ -160,6 +175,8 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
             page.locator("#order .done").wait_for(state="visible", timeout=15000)
             return "--order 인증·주문서 생성까지 실행"
         timed("E 주문 화면", order_form)
+        if write_hits:
+            log.step(f"{prefix}: 쓰기 경로 막힘", False, f"기본 실행에서 쓰기 경로를 불렀어요: {len(write_hits)}번", 0)
 
         page.screenshot(path=str(out_dir / f"{prefix}-final.png"), full_page=True)
     finally:
