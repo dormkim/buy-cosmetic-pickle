@@ -18,7 +18,7 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-COMPARE_FIELDS = ("ranks", "source_prices", "unit_price", "rating")  # 결정 405(MCP 비교값) 칸
+COMPARE_FIELDS = ("ranks", "source_prices", "unit_price", "rating")  # 몰 MCP 비교값 칸
 
 
 def load_app():
@@ -111,7 +111,7 @@ def run(m):
             add("M1", "MCP 비교값이 몰에 있나", "skip", f"확인 못 함(모름) {type(e).__name__}")
         have = [f for f in COMPARE_FIELDS if f in raw] if raw is not None else None
         if have == []:
-            add("M1", "MCP 비교값(순위 · 판매처 가격 · 10ml당 · 별점)이 몰에 있나", "pending", "몰에 아직 없음(결정 405 배포 전)")
+            add("M1", "MCP 비교값(순위 · 판매처 가격 · 10ml당 · 별점)이 몰에 있나", "pending", "몰에 아직 없음(몰 배포 전)")
         elif have:
             shown = [f for f in have if f in d]
             add("M1", "MCP 비교값이 미니앱 화면까지 오나", "pass" if len(shown) == len(have) else "fail",

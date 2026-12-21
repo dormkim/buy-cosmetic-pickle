@@ -194,8 +194,9 @@ def test_comparison_card(mod):
     for label in ["올영 20,000원", "쿠팡 21,500원", "여기 18,000원(요청 내용 적으면)", "올영 2위", "쿠팡 3위",
                   "★ 4.7", "리뷰 120개", "50ml", "10ml당 3,600원", "확인"]:
         assert label in html
-    assert "싸요" not in card(dict(new, discount_price=22000))
-    assert "싸요" not in card(dict(new, discount_price=None))
+    assert "싸요" not in html  # 비교 판정 말 없이 가격만 나열
+    assert "여기 " not in card(dict(new, available=False))  # 품절이면 우리 가격 줄 없음
+    assert "여기 " not in card(dict(new, discount_price=None))
     assert "위" not in card(old) and "10ml당" not in card(old)
 
 
