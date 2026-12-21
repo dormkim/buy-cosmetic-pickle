@@ -44,6 +44,7 @@ Rules for the agent:
 - **Updates:** after updating, tell the user in one short line (e.g. "Buy Cosmetic을 최신으로 업데이트했어요"). Do not list file changes, commit messages, or code details unless the user asks.
 - This app creates an **order sheet only** through `https://buy-cosmetic.com/api/mcp`. It never pays. Do not add `pay_order` or any card handling, and never ask the user for card numbers in chat.
 - The user types their delivery details and the 8-digit email code in the mini app screen. Do not ask for them in chat, and do not read or send `mini-app/profile.json` anywhere.
+- Never call `/api/verify/start` or `/api/order` yourself. Only the user starts an order, by pressing buttons in the mini app screen.
 - Do not declare schedules for this app unless the user asks.
 
 ## 무엇을 하고, 무엇을 안 하나

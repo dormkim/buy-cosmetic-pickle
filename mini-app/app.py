@@ -21,7 +21,7 @@ SITE = "https://buy-cosmetic.com"
 UA = "buy-cosmetic-pickle-miniapp/0.4"
 # 이 도구들 말고는 부르지 않는다. 결제(pay_order)는 일부러 뺐다 — 카드 값은 바이코스메틱 결제 화면에서만 받는다.
 ALLOWED_TOOLS = ("search_offers", "get_offer", "request_email_verification",
-                 "confirm_email_verification", "create_order", "get_payment_url")
+                 "confirm_email_verification", "create_order")
 OFFER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$")
 
 app = Flask(__name__, static_folder=None, root_path=os.path.dirname(os.path.abspath(__file__)))
@@ -168,8 +168,11 @@ def health():
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE = os.path.join(HERE, "profile.json")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}$")
-TOKENS = {}  # email(소문자) -> (buyer_token, 받은 시각). 파일에 쓰지 않는다.
+# 주문 한 번(idempotency_key)마다 받은 토큰. 같은 주문의 재시도만 코드 없이 쓴다. 파일에 쓰지 않는다.
+TOKENS = {}  # idempotency_key -> (buyer_token, email 소문자, 받은 시각)
 TOKEN_TTL = 19 * 60
+PAY_PREFIX = SITE + "/"
+AUTH_ERRORS = {"email_verification_required", "authentication_required", "buyer_token_invalid", "unauthorized"}
 
 
 def clean_profile(d):
@@ -198,10 +201,16 @@ def load_profile():
         return {}
 
 
-def save_profile(p):
-    fd = os.open(PROFILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+def write_private(path, data):
+    """나만 읽는 파일(600)로 쓴다. 이미 있던 파일의 권한도 600으로 맞춘다."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(p, f, ensure_ascii=False)
+        json.dump(data, f, ensure_ascii=False)
+
+
+def save_profile(p):
+    write_private(PROFILE, p)
 
 
 def remember(item):
@@ -209,7 +218,7 @@ def remember(item):
         old = json.load(open(PICKS, encoding="utf-8"))
     except (OSError, ValueError):
         old = []
-    json.dump(([item] + old)[:5], open(PICKS, "w", encoding="utf-8"), ensure_ascii=False)
+    write_private(PICKS, ([item] + old)[:5])
 
 
 def fail(e, status=502):
@@ -233,9 +242,14 @@ def verify_start():
         return jsonify(ok=False, code="invalid_field", fields=bad, detail="받는 분 정보를 확인해 주세요"), 400
     if d.get("save", True):
         save_profile(p)
+    else:
+        try:
+            os.remove(PROFILE)
+        except FileNotFoundError:
+            pass
     try:
         call_tool("request_email_verification", {"email": p["email"]})
-    except (urllib.error.URLError, McpError, ValueError, KeyError) as e:
+    except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
         return fail(e)
     return jsonify(ok=True, email=p["email"])
 
@@ -250,20 +264,24 @@ def order():
     p, bad = clean_profile(d.get("profile") or load_profile())
     if bad:
         return jsonify(ok=False, code="invalid_field", fields=bad, detail="받는 분 정보를 확인해 주세요"), 400
-    key = p["email"].lower()
-    tok = TOKENS.get(key)
-    if not tok or time.time() - tok[1] > TOKEN_TTL:
-        code = re.sub(r"\D", "", str(d.get("code", "")))
+    ikey = str(d.get("idempotency_key") or "")[:100]
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,100}", ikey):
+        ikey = str(uuid.uuid4())
+    email = p["email"].lower()
+    code = re.sub(r"\D", "", str(d.get("code", "")))
+    tok = TOKENS.get(ikey)
+    # 코드가 오면 늘 코드로 새로 인증한다. 코드 없이 쓰는 토큰은 같은 주문(같은 키 · 같은 이메일)의 재시도뿐이다.
+    if len(code) == 8 or not tok or tok[1] != email or time.time() - tok[2] > TOKEN_TTL:
         if len(code) != 8:
             return jsonify(ok=False, code="code_required", detail="메일로 받은 8자리 코드를 넣어 주세요"), 400
         try:
             got = call_tool("confirm_email_verification", {"email": p["email"], "code": code})
-        except (urllib.error.URLError, McpError, ValueError, KeyError) as e:
+            tok = (str(got["buyer_token"]), email, time.time())
+        except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
             return fail(e)
-        tok = (got["buyer_token"], time.time())
-        TOKENS[key] = tok
+        TOKENS[ikey] = tok
     query = str(d.get("query", "")).strip()[:100]
-    args = {"idempotency_key": str(d.get("idempotency_key") or uuid.uuid4()), "buyer_token": tok[0],
+    args = {"idempotency_key": ikey, "buyer_token": tok[0],
             "name": p["name"], "phone": p["phone"], "email": p["email"], "address1": p["address1"],
             "items": [{"offer_id": oid, "qty": 1}]}
     for k in ("postal_code", "address2"):
@@ -273,13 +291,20 @@ def order():
         args["q_request"] = f"피클 미니앱에서 '{query}'(으)로 검색해 이 상품을 골랐습니다."
     try:
         o = call_tool("create_order", args)
-    except (urllib.error.URLError, McpError, ValueError, KeyError) as e:
+    except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
+        if isinstance(e, McpError) and e.code in AUTH_ERRORS:
+            TOKENS.pop(ikey, None)
         return fail(e)
     total = (o.get("total") or {}).get("amount_minor")
     if total is None:
         total = (o.get("quote") or {}).get("total_minor")
-    out = {"order_no": o.get("order_no"), "status": o.get("status"), "total": total,
-           "payment_due_at": o.get("payment_due_at"), "payment_url": o.get("payment_url"),
+    if not isinstance(total, int) or isinstance(total, bool):
+        total = None
+    pay = o.get("payment_url")
+    if not (isinstance(pay, str) and pay.startswith(PAY_PREFIX)):
+        pay = None
+    out = {"order_no": str(o.get("order_no") or ""), "status": o.get("status"), "total": total,
+           "payment_due_at": o.get("payment_due_at"), "payment_url": pay,
            "summary": (o.get("buyer_summary") or {}).get("text"), "idempotency_key": args["idempotency_key"]}
     if out["payment_url"]:
         remember({"offer_id": oid, "name": str(d.get("name", ""))[:200], "kind": "payment",

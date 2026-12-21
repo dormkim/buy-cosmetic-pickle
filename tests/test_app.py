@@ -66,12 +66,12 @@ def test_verify_start_saves_profile_privately(mod):
 def test_order_flow_creates_order_and_keeps_token_out_of_responses(mod):
     c = mod.app.test_client()
     r = c.post("/api/order", json={"offer_id": "A0001-001", "name": "세럼", "query": "토리든",
-                                    "profile": GOOD, "code": "1234 5678", "idempotency_key": "k1"})
+                                    "profile": GOOD, "code": "1234 5678", "idempotency_key": KEY})
     d = r.get_json()
     assert d["ok"] and d["order"]["payment_url"].startswith("https://buy-cosmetic.com/pay/")
     assert "tok-verified" not in r.get_data(as_text=True)
     name, args = mod.calls[-1]
-    assert name == "create_order" and args["idempotency_key"] == "k1" and args["items"] == [{"offer_id": "A0001-001", "qty": 1}]
+    assert name == "create_order" and args["idempotency_key"] == KEY and args["items"] == [{"offer_id": "A0001-001", "qty": 1}]
     assert "토리든" in args["q_request"] and "postal_code" not in args
     picks = json.load(open(mod.PICKS, encoding="utf-8"))
     assert picks[0]["kind"] == "payment" and picks[0]["order_no"] == "BC-1"
@@ -84,12 +84,70 @@ def test_wrong_code_is_reported_and_no_order(mod):
     assert all(n != "create_order" for n, _ in mod.calls)
 
 
-def test_retry_within_token_life_needs_no_new_code(mod):
+KEY = "11111111-aaaa"
+
+
+def test_retry_of_same_order_needs_no_new_code(mod):
     c = mod.app.test_client()
-    c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "12345678", "idempotency_key": "k1"})
-    r = c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "", "idempotency_key": "k1"})
+    c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "12345678", "idempotency_key": KEY})
+    r = c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "", "idempotency_key": KEY})
     assert r.get_json()["ok"]
     assert [n for n, _ in mod.calls].count("confirm_email_verification") == 1
+
+
+def test_new_order_without_code_is_refused_even_after_a_verified_one(mod):
+    c = mod.app.test_client()
+    c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "12345678", "idempotency_key": KEY})
+    r = c.post("/api/order", json={"offer_id": "A0001-002", "profile": GOOD, "idempotency_key": "22222222-bbbb"})
+    assert r.status_code == 400 and r.get_json()["code"] == "code_required"
+    r = c.post("/api/order", json={"offer_id": "A0001-002", "profile": {**GOOD, "email": "other@example.com"},
+                                    "idempotency_key": KEY})
+    assert r.status_code == 400 and r.get_json()["code"] == "code_required"
+
+
+def test_auth_error_drops_cached_token(mod, monkeypatch):
+    c = mod.app.test_client()
+    c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "12345678", "idempotency_key": KEY})
+    real = mod.call_tool
+
+    def deny(name, args):
+        if name == "create_order":
+            raise mod.McpError("email_verification_required", "x", {})
+        return real(name, args)
+
+    monkeypatch.setattr(mod, "call_tool", deny)
+    c.post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "idempotency_key": KEY})
+    assert KEY not in mod.TOKENS
+
+
+def test_payment_url_outside_site_is_dropped(mod, monkeypatch):
+    real = mod.call_tool
+
+    def evil(name, args):
+        if name == "create_order":
+            return {"order_no": "BC-2", "total": {"amount_minor": "<b>1</b>"}, "payment_url": "javascript:alert(1)"}
+        return real(name, args)
+
+    monkeypatch.setattr(mod, "call_tool", evil)
+    d = mod.app.test_client().post("/api/order", json={"offer_id": "A0001-001", "profile": GOOD, "code": "12345678",
+                                                       "idempotency_key": KEY}).get_json()
+    assert d["order"]["payment_url"] is None and d["order"]["total"] is None
+    assert not os.path.exists(mod.PICKS)
+
+
+def test_existing_profile_is_made_private_and_unchecked_save_deletes_it(mod):
+    open(mod.PROFILE, "w").write("{}")
+    os.chmod(mod.PROFILE, 0o644)
+    c = mod.app.test_client()
+    c.post("/api/verify/start", json=GOOD)
+    assert oct(os.stat(mod.PROFILE).st_mode & 0o777) == "0o600"
+    c.post("/api/verify/start", json={**GOOD, "save": False})
+    assert not os.path.exists(mod.PROFILE)
+
+
+def test_get_payment_url_is_not_allowed_either(mod):
+    assert set(mod.ALLOWED_TOOLS) == {"search_offers", "get_offer", "request_email_verification",
+                                      "confirm_email_verification", "create_order"}
 
 
 def test_missing_code_asks_for_it(mod):
