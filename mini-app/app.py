@@ -164,14 +164,85 @@ def last_picks():
         return jsonify(ok=True, picks=[])
 
 
+# ---------------------------------------------------------------- 계약 확인(몰이 바뀌어도 이 판이 아직 맞나)
+
+# 이 판이 부르는 도구와 보내는 인자. 바이코스메틱 MCP 의 tools/list 와 맞대어 본다.
+# 도구가 사라졌거나, 우리가 보내는 인자가 없어졌거나, 우리가 안 보내는 인자가 새로 '필수'가 되면 이 판은 낡았다.
+CONTRACT = {
+    "search_offers": ("q",),
+    "get_offer": ("offer_id",),
+    "request_email_verification": ("email",),
+    "confirm_email_verification": ("email", "code"),
+    "create_order": ("idempotency_key", "buyer_token", "name", "phone", "email", "address1",
+                     "items", "postal_code", "address2", "q_request"),
+}
+
+
+def list_tools():
+    """바이코스메틱 MCP 의 도구 목록(tools/list). 읽기만 한다."""
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}).encode()
+    req = urllib.request.Request(MCP_URL, data=body, headers={
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+        "User-Agent": ua()})
+    with urllib.request.urlopen(req, timeout=15) as res:
+        raw = res.read().decode("utf-8")
+    if raw.lstrip().startswith("event:") or "\ndata:" in raw:
+        raw = [x[5:] for x in raw.splitlines() if x.startswith("data:")][-1]
+    return json.loads(raw)["result"]["tools"]
+
+
+def check_contract(tools, contract=None):
+    """tools/list 결과와 이 판의 계약을 맞대어 어긋난 점 목록을 돌려준다(빈 목록이면 맞음)."""
+    contract = CONTRACT if contract is None else contract
+    by = {t.get("name"): (t.get("inputSchema") or {}) for t in tools}
+    problems = []
+    for name, sent in contract.items():
+        if name not in by:
+            problems.append(f"{name}: 도구 없음")
+            continue
+        props = set((by[name].get("properties") or {}).keys())
+        required = set(by[name].get("required") or [])
+        for a in sent:
+            if a not in props:
+                problems.append(f"{name}: 보내는 인자 {a} 없어짐")
+        for a in sorted(required - set(sent)):
+            problems.append(f"{name}: 새 필수 인자 {a}")
+    return problems
+
+
+COMPAT_TTL = 60 * 60
+_compat = {"at": 0.0, "value": None}
+
+
+def compat_status():
+    """계약 확인 결과(한 시간 동안 다시 쓰는 값). 확인을 못 하면 ok 는 None(모름)."""
+    if _compat["value"] is not None and time.time() - _compat["at"] < COMPAT_TTL:
+        return _compat["value"]
+    try:
+        problems = check_contract(list_tools())
+        value = {"ok": not problems, "problems": problems[:10]}
+    except Exception as e:  # noqa: BLE001 — 계약 확인 실패는 '모름'이지 '낡음'이 아니다
+        return {"ok": None, "problems": [], "detail": type(e).__name__}
+    _compat.update(at=time.time(), value=value)
+    return value
+
+
+@app.get("/api/compat")
+def compat():
+    """화면이 열릴 때 한 번 부른다. ok 가 false 면 '최신으로 업데이트' 안내를 띄운다."""
+    return jsonify(version=UA.split()[0].rsplit("/", 1)[-1], compat=compat_status())
+
+
 @app.get("/api/health")
 def health():
-    """바깥(buy-cosmetic.com) 연결이 되는지 본다. 받은 앱 · 스토어판의 인터넷 제한을 확인하는 데 쓴다."""
+    """바깥(buy-cosmetic.com) 연결과, 이 판이 지금 몰과 맞는지(계약) 본다.
+    compat.ok 가 false 면 화면이 '최신으로 업데이트해 달라'는 안내를 띄운다."""
+    version = UA.split()[0].rsplit("/", 1)[-1]
     try:
         call_tool("search_offers", {"q": "선크림"})
-        return jsonify(ok=True, internet=True)
     except Exception as e:  # noqa: BLE001 — 진단용
-        return jsonify(ok=False, internet=False, detail=type(e).__name__)
+        return jsonify(ok=False, internet=False, version=version, detail=type(e).__name__)
+    return jsonify(ok=True, internet=True, version=version, compat=compat_status())
 
 
 # ---------------------------------------------------------------- v2: 주문서까지

@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""운영 buy-cosmetic.com 에 대고 미니앱 시나리오 행렬을 돌린다(읽기만, 주문 · 결제 없음).
+
+미니앱 백엔드(mini-app/app.py)를 그대로 불러 Flask 시험 클라이언트로 화면과 같은 요청을 보낸다.
+요청 UA 끝에 ' ci-watch' 를 붙여 운영 로그에서 손님과 섞이지 않게 한다.
+
+    python3 scripts/scenarios.py --out result.json
+
+상태: pass(됨) · fail(깨짐) · warn(돌지만 손님이 빈 화면을 봄) · pending(몰에 아직 없음) · skip(비밀 값이 없어 못 함)
+종료 코드: fail 이 하나라도 있으면 1.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import importlib.util
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+COMPARE_FIELDS = ("ranks", "source_prices", "unit_price", "rating")  # 결정 405(MCP 비교값) 칸
+
+
+def load_app():
+    spec = importlib.util.spec_from_file_location("bc_app_watch", ROOT / "mini-app" / "app.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    m.UA = m.UA + " ci-watch"
+    return m
+
+
+def placeholder_words():
+    """화면 검색창 예시(placeholder)에 적힌 낱말. 손님이 가장 먼저 쳐 볼 말이라 늘 결과가 있어야 한다."""
+    import re
+    html = (ROOT / "mini-app" / "index.html").read_text(encoding="utf-8")
+    m = re.search(r'placeholder="예:\s*([^"]+)"', html)
+    return [w.strip() for w in m.group(1).split(",") if w.strip()][:5] if m else ["선크림"]
+
+
+def tools_summary(tools):
+    out = {}
+    for t in tools:
+        s = t.get("inputSchema") or {}
+        out[t["name"]] = {"args": sorted((s.get("properties") or {}).keys()), "required": sorted(s.get("required") or [])}
+    digest = hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()[:12]
+    return out, digest
+
+
+def run(m):
+    c = m.app.test_client()
+    res = []
+
+    def add(sid, name, status, detail=""):
+        res.append({"id": sid, "name": name, "status": status, "detail": detail})
+
+    h = c.get("/api/health").get_json() or {}
+    add("H1", "바깥 연결(health)", "pass" if h.get("internet") else "fail", json.dumps(h, ensure_ascii=False)[:200])
+
+    comp = (c.get("/api/compat").get_json() or {}).get("compat") or {}
+    add("C1", "이 판과 몰 도구 계약", {True: "pass", False: "fail"}.get(comp.get("ok"), "fail"),
+        "; ".join(comp.get("problems") or []) or comp.get("detail", ""))
+
+    first = None
+    for i, q in enumerate(placeholder_words(), 1):
+        r = c.get("/api/search", query_string={"q": q})
+        d = r.get_json() or {}
+        offers = d.get("offers") or []
+        bad = [o.get("offer_id") for o in offers if o.get("available") and not isinstance(o.get("price"), int)]
+        if r.status_code != 200 or not d.get("ok") or bad:
+            status = "fail"
+        else:
+            status = "pass" if offers else "warn"  # 화면 예시 낱말인데 결과 0개면 손님이 처음부터 빈 화면을 본다
+        add(f"S{i}", f"화면 예시 검색 '{q}'", status, f"{len(offers)}개" + (f", 가격 없음 {bad[:3]}" if bad else ""))
+        if first is None and offers:
+            first = next((o for o in offers if o.get("available")), offers[0])
+
+    r = c.get("/api/search", query_string={"q": "zzqx없는상품이름"})
+    d = r.get_json() or {}
+    add("S8", "없는 상품 검색", "pass" if r.status_code == 200 and d.get("ok") else "fail", f"{len(d.get('offers') or [])}개")
+    add("S9", "빈 검색어는 막음", "pass" if c.get("/api/search?q=").status_code == 400 else "fail")
+    add("S10", "틀린 상품 번호는 막음", "pass" if c.get("/api/offer?id=../x").status_code == 400 else "fail")
+
+    if first:
+        r = c.get("/api/offer", query_string={"id": first["offer_id"]})
+        d = (r.get_json() or {}).get("offer") or {}
+        ok = r.status_code == 200 and d.get("offer_id") == first["offer_id"]
+        add("O1", "상품 하나 보기", "pass" if ok else "fail", f"{first['offer_id']} 가격 {d.get('price')}")
+        raw = m.call_tool("get_offer", {"offer_id": first["offer_id"]})
+        raw = raw.get("offer") or raw
+        have = [f for f in COMPARE_FIELDS if f in raw]
+        if not have:
+            add("M1", "MCP 비교값(순위 · 판매처 가격 · 10ml당 · 별점)이 몰에 있나", "pending", "몰에 아직 없음(결정 405 배포 전)")
+        else:
+            shown = [f for f in have if f in d]
+            add("M1", "MCP 비교값이 미니앱 화면까지 오나", "pass" if len(shown) == len(have) else "fail",
+                f"몰에 {have}, 미니앱 응답에 {shown}")
+        add("O2", "할인 근거(standard 할인)가 실리나", "pass" if d.get("discount_percent") else "pending",
+            f"{d.get('discount_percent')}% → {d.get('discount_price')}")
+    else:
+        add("O1", "상품 하나 보기", "fail", "검색 결과가 없어 못 봄")
+
+    add("P1", "주문서 → 결제 화면 열림", "skip",
+        "이메일 인증 코드가 필요해 비밀 값 없이 못 감(issue_buyer_credential 토큰은 create_order 가 401 email_verification_required)")
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="")
+    a = ap.parse_args()
+    m = load_app()
+    try:
+        tools, digest = tools_summary(m.list_tools())
+    except Exception as e:  # noqa: BLE001
+        tools, digest = {}, f"error:{type(e).__name__}"
+    out = {"at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+           "version": m.UA.split()[0].rsplit("/", 1)[-1], "tools_digest": digest, "tools": tools,
+           "results": run(m)}
+    text = json.dumps(out, ensure_ascii=False, indent=1)
+    if a.out:
+        pathlib.Path(a.out).write_text(text, encoding="utf-8")
+    for r in out["results"]:
+        print(f"{r['status']:7} {r['id']} {r['name']} {r['detail']}")
+    return 1 if any(r["status"] == "fail" for r in out["results"]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

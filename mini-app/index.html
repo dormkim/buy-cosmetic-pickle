@@ -66,6 +66,7 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
   <button id="b" type="submit">찾기</button>
 </form>
 <div id="s" class="status" role="status" aria-live="polite"></div>
+<div id="upd" class="status err" role="status" hidden></div>
 <ul id="list"></ul>
 <section id="order" hidden aria-live="polite"></section>
 <p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.</p>
@@ -85,6 +86,13 @@ var esc = function (t) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
 var key = 'bc.last_q';
+fetch('api/compat').then(function (r) { return r.json(); }).then(function (d) {
+  if (d && d.compat && d.compat.ok === false) {
+    var u = document.getElementById('upd');
+    u.textContent = '이 미니앱이 바이코스메틱 최신 버전과 맞지 않아요. 피클에게 "바이코스메틱 최신으로 업데이트해 줘"라고 말해 주세요.';
+    u.hidden = false;
+  }
+}).catch(function () {});
 function setStatus(t, err) { var s = document.getElementById('s'); s.textContent = t; s.className = 'status' + (err ? ' err' : ''); }
 function ago(iso) {
   if (!iso) return '';

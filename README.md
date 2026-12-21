@@ -37,6 +37,7 @@ This repository is the source of the Pickle mini app **바이코스메틱**. If 
    Send the `display.url` (`pickle://mini-app?...`) from the result to the user, and tell them to open it and press **"이 미니앱 신뢰하기"** in the ⋯ menu once. A received mini app stays off until then.
 3. **Check it works** — after the user trusts it, call the backend `GET /api/health`. `{"ok": true, "internet": true}` means it can reach buy-cosmetic.com. If `internet` is false, tell the user plainly that this Pickle cannot reach external sites from mini apps, and stop. Do not try other workarounds.
 4. **Updating** — when the user asks to update, pull this repository again and run `mini-app update <id> --file <folder>/mini-app/index.html` (follow `mini-app --help` for the exact flags in this Pickle).
+   - **Is an update needed?** `GET /api/compat` compares this version with the tools buy-cosmetic.com offers now. If `compat.ok` is `false`, this version no longer matches the shop: tell the user in one line that an update is available and update when they agree. `null` means it could not check; do nothing.
 
 Rules for the agent:
 - **Links:** the mini app screen may not be able to open external links. When the user asks for the product they picked ("방금 고른 상품 링크 보내 줘", "그 상품 열어 줘"), call the backend `GET /api/last` and send the newest `picks[0].link` (with its `name`) in the chat as a normal link. Send it exactly as given (it carries `utm_source=pickle`).

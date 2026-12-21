@@ -1,0 +1,59 @@
+"""시나리오 행렬(scripts/scenarios.py)을 가짜 몰로 돌려 상태 판정을 본다(네트워크 없음)."""
+import importlib.util
+import json
+import pathlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("scn", ROOT / "scripts" / "scenarios.py")
+scn = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scn)
+TOOLS = json.loads((ROOT / "tests" / "fixtures" / "mcp_tools_20261222.json").read_text(encoding="utf-8"))
+OFFER = {"offer_id": "A1-001", "name": "세럼", "available": True, "prices": {"list": 20000},
+         "discount": {"tiers": [{"tier": "standard", "percent": 10, "unit_price_minor": 18000}]}}
+
+
+def app_with(offers_for, offer_extra=None):
+    m = scn.load_app()
+
+    def fake(name, args):
+        if name == "search_offers":
+            return {"ok": True, "offers": offers_for(args["q"])}
+        if name == "get_offer":
+            return {**OFFER, **(offer_extra or {})}
+        raise AssertionError(name)
+
+    m.call_tool = fake
+    m.list_tools = lambda: TOOLS
+    return m
+
+
+def by_id(res):
+    return {r["id"]: r["status"] for r in res}
+
+
+def test_placeholder_words_come_from_screen():
+    assert scn.placeholder_words()[:2] == ["선크림", "토리든"]
+
+
+def test_all_good_shop():
+    st = by_id(scn.run(app_with(lambda q: [] if "zzqx" in q else [OFFER])))
+    assert st["C1"] == "pass" and st["S1"] == "pass" and st["O1"] == "pass"
+    assert st["M1"] == "pending" and st["P1"] == "skip"
+    assert "fail" not in st.values()
+
+
+def test_empty_example_word_is_warn_not_fail():
+    st = by_id(scn.run(app_with(lambda q: [] if q in ("마데카크림",) or "zzqx" in q else [OFFER])))
+    assert st["S3"] == "warn" and "fail" not in st.values()
+
+
+def test_compare_fields_on_shop_but_not_in_miniapp_is_fail():
+    extra = {"ranks": {}, "source_prices": {}, "unit_price": {}, "rating": {}}
+    st = by_id(scn.run(app_with(lambda q: [OFFER], extra)))
+    assert st["M1"] == "fail"
+
+
+def test_missing_price_is_fail():
+    bad = {**OFFER, "prices": {}}
+    st = by_id(scn.run(app_with(lambda q: [bad])))
+    assert st["S1"] == "fail"
