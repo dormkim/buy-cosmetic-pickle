@@ -51,14 +51,14 @@ Rules for the agent:
 
 | 한다 | 안 한다 |
 |---|---|
-| 상품 이름으로 검색, 지금 가격 · 할인가 · 확인 시각 보여 주기 | 결제(카드 값을 받거나 보내기) |
+| 상품 이름으로 검색, 할인가와 올영·쿠팡 가격 차이, 확인 시각, 순위, 별점·리뷰 수, 용량과 10ml당 가격 보기 | 결제(카드 값을 받거나 보내기) |
 | 상품을 누르면 바이코스메틱 상품 화면 열기(어디서 왔는지 알 수 있게 `utm_source=pickle` 표시를 붙임) | 인증 토큰을 파일에 저장하기 |
 | 주문하기: 이메일 8자리 코드 확인 → 주문서 만들기 → 결제 화면 주소 보여 주기 | 다른 사이트로 데이터 보내기 |
 | 받는 분 정보를 이 컴퓨터에만 저장해 다음 주문에 채워 두기(끌 수 있음) | |
 
 백엔드가 접속하는 주소는 `https://buy-cosmetic.com/api/mcp`와 상품 사진(`https://buy-cosmetic.com/img/…`)뿐입니다. 미니앱 화면은 외부 이미지를 직접 못 불러서, 사진은 백엔드 `/api/img`가 대신 받아 줍니다(바이코스메틱 사진 주소만, 300KB까지).
 단계를 세려고, 화면을 열 때마다 새로 만드는 무작위 번호 8자리를 요청의 User-Agent 끝(`s/…`)에 붙입니다. 사람 정보가 아니고 저장하지 않으며, 화면을 다시 열면 바뀝니다.
-허용한 도구는 `search_offers` · `get_offer` · `request_email_verification` · `confirm_email_verification` · `create_order` · `get_payment_url` 여섯 개입니다(`mini-app/app.py`의 `ALLOWED_TOOLS`). 바이코스메틱 구매자 인증은 20분짜리라 주문할 때마다 메일 코드를 한 번 받습니다.
+허용한 도구는 `search_offers` · `get_offer` · `request_email_verification` · `confirm_email_verification` · `create_order` 다섯 개입니다(결제 주소 다시 받기 `get_payment_url` 은 쓰지 않습니다)(`mini-app/app.py`의 `ALLOWED_TOOLS`). 바이코스메틱 구매자 인증은 20분짜리라 주문할 때마다 메일 코드를 한 번 받습니다.
 
 ## 알아 둘 점
 
@@ -74,3 +74,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 브라우저에서 `http://localhost:8791`을 열면 같은 화면이 나옵니다.
+
+## 변경 기록
+
+- 0.6 — 상품 카드에 판매처별 가격 비교를 추가하고, 서버가 지원하면 쿠팡 랭킹 순으로 검색할 수 있습니다.
