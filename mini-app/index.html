@@ -34,19 +34,27 @@ a.go{display:inline-block;margin-top:6px;color:var(--accent);font-size:13px;text
 .go{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;margin-top:6px}
 .open{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:13px;line-height:1.5}
 .open p{margin:0 0 6px}.open .url{word-break:break-all;user-select:all;-webkit-user-select:all;opacity:.85}
+.trust{list-style:none;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;line-height:1.6;color:var(--muted)}
+.trust li{display:block;border:0;padding:0;margin:0;background:none;box-shadow:none;border-radius:0}
+.trust b{color:var(--fg,inherit);font-weight:600}
 .btn2{font:inherit;font-size:13px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
 </style>
 </head>
 <body>
 <h1>Buy Cosmetic</h1>
 <p class="sub">바이코스메틱 가격을 실시간으로 찾아요</p>
+<ul class="trust" aria-label="이 미니앱이 하는 일과 안 하는 일">
+  <li><b>읽기만 해요.</b> 가격 검색과 상품 보기만 하고, 주문이나 결제는 하지 않아요.</li>
+  <li><b>카드·개인정보를 받지 않아요.</b> 결제는 바이코스메틱 결제 화면에서만 해요.</li>
+  <li><b>buy-cosmetic.com에만 연결해요.</b> 코드는 GitHub에 공개돼 있어요.</li>
+</ul>
 <form id="f">
   <input id="q" name="q" placeholder="예: 선크림, 토리든, 마데카크림" autocomplete="off" enterkeyhint="search" maxlength="200">
   <button id="b" type="submit">찾기</button>
 </form>
 <div id="s" class="status" role="status" aria-live="polite"></div>
 <ul id="list"></ul>
-<p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요. 주문 · 결제는 바이코스메틱 화면에서 해요. 이 앱은 개인 정보를 받거나 저장하지 않아요.</p>
+<p class="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.</p>
 <script>
 var won = function (n) { return n == null ? '' : n.toLocaleString('ko-KR') + '원'; };
 var esc = function (t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };

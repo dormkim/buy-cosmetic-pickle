@@ -15,7 +15,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.2"
+UA = "buy-cosmetic-pickle-miniapp/0.3"
 ALLOWED_TOOLS = ("search_offers", "get_offer")  # 이 두 개 말고는 부르지 않는다
 OFFER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$")
 
