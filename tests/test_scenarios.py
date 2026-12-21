@@ -111,3 +111,11 @@ def test_get_offer_failure_does_not_break_the_matrix():
     m.call_tool = flaky
     st = by_id(scn.run(m))
     assert st["M1"] == "skip" and st["O2"] == "pass" and st["P1"] == "skip"
+
+
+def test_missing_available_field_without_discount_is_fail():
+    no_av = {k: v for k, v in OFFER.items() if k != "available"}
+    m = app_with(lambda q: [OFFER])
+    real = m.call_tool
+    m.call_tool = lambda n, a: {**no_av, "discount": {}} if n == "get_offer" else real(n, a)
+    assert by_id(scn.run(m))["O2"] == "fail"
