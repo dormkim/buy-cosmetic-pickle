@@ -37,6 +37,23 @@ def placeholder_words():
     return [w.strip() for w in m.group(1).split(",") if w.strip()][:5] if m else ["선크림"]
 
 
+def pin_tools(m):
+    """도구 목록은 한 실행에 한 번만 받는다. 도구 지문 · 계약(C1) · health 가 같은 답을 보게 한다(실패도 같은 실패)."""
+    real = m.list_tools
+    try:
+        got, err = real(), None
+    except Exception as e:  # noqa: BLE001
+        got, err = None, e
+
+    def pinned():
+        if err is not None:
+            raise err
+        return got
+
+    m.list_tools = pinned
+    return m
+
+
 def tools_summary(tools):
     out = {}
     for t in tools:
@@ -111,6 +128,7 @@ def main():
     ap.add_argument("--out", default="")
     a = ap.parse_args()
     m = load_app()
+    m = pin_tools(m)
     try:
         tools, digest = tools_summary(m.list_tools())
     except Exception as e:  # noqa: BLE001

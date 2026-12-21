@@ -73,3 +73,19 @@ def test_contract_unknown_is_skip_not_fail():
 def test_missing_discount_is_fail():
     st = by_id(scn.run(app_with(lambda q: [OFFER], {"discount": {}})))
     assert st["O2"] == "fail"
+
+
+def test_tools_list_is_fetched_once_and_failure_stays_consistent():
+    m = app_with(lambda q: [OFFER])
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("down")
+        return TOOLS
+
+    m.list_tools = flaky
+    m = scn.pin_tools(m)
+    st = by_id(scn.run(m))
+    assert len(calls) == 1 and st["C1"] == "skip"
