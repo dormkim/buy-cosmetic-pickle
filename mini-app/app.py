@@ -53,7 +53,7 @@ def slim(o):
         "discount_percent": std and std.get("percent"),
         "discount_price": std and std.get("unit_price_minor"),
         "checked_at": o.get("price_checked_at"),
-        "link": f"{SITE}/o/{o.get('offer_id')}",
+        "link": f"{SITE}/o/{o.get('offer_id')}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle",
     }
 
 
