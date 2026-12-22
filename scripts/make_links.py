@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 HTML = ROOT / "mini-app" / "index.html"
 BLOCK = re.compile(r'(<nav id="known" hidden>\n)(.*?)(</nav>)', re.S)
 MAX_PAGES = 40
-LINK_LIMIT = 100  # 피클이 여는 서로 다른 주소 수
+LINK_LIMIT = 95  # 피클은 100개까지 연다. 딱 100개면 설치할 때마다 경고가 떠서(12/22 R593) 조금 비워 둔다
 ORDERS = "https://buy-cosmetic.com/orders/find"
 
 

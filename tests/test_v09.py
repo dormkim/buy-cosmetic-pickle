@@ -586,3 +586,9 @@ def test_drawn_text_contrast(visit, scheme):
     page = visit(scheme=scheme)
     page.locator(".acard .price").first.wait_for()
     check("다시 열기")
+
+
+def test_before_trust_the_screen_says_what_to_press():
+    """신뢰하기 전에는 백엔드가 인터넷을 못 써서 요청 자체가 실패한다(12/22 실제 피클에서 봄)."""
+    page = (pathlib.Path(__file__).resolve().parents[1] / "mini-app" / "index.html").read_text(encoding="utf-8")
+    assert "이 미니앱 신뢰하기" in page.split("<script>")[1] and "인터넷이 막힌 환경" not in page

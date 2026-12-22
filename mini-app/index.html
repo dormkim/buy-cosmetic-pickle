@@ -277,7 +277,7 @@ summary{cursor:pointer;min-height:44px;padding:12px 0}
 <a href="https://buy-cosmetic.com/o/A000000269535-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002384-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000239660-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000239660-c90187996198?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000239660-c3019823343?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000259927-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000248498-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000248498-c95390883749?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -298,11 +298,6 @@ summary{cursor:pointer;min-height:44px;padding:12px 0}
 <a href="https://buy-cosmetic.com/o/A000000245794-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000245794-c91540863409?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000264302-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000264302-c94541915543?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000223625-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000253592-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000255852-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000251062-002?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 </nav>
 <script>
 // 화면을 열 때마다 새로 만드는 무작위 번호. 이 화면의 요청을 한 세션으로 묶어 단계를 세는 데만 쓴다.
@@ -636,7 +631,7 @@ function search(q, ranked, page) {
     var next = d.has_next === true ? page + 1 : 0;
     setStatus((q ? "'" + q + "' 검색 결과 " : '상품 ') + got.length + '개' + (!q || d.query_match === 'all' ? '' : ' (낱말 일부만 맞은 결과 포함)'));
     moreRanked = ranked; show(got, next);
-  }).catch(function () { if (mine !== searchNo) return; free(); setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); if (page === 1) show([], 0); });
+  }).catch(function () { if (mine !== searchNo) return; free(); setStatus('바이코스메틱에 연결하지 못했어요. 처음 열었거나 업데이트했다면 오른쪽 위 ⋯ 메뉴에서 "이 미니앱 신뢰하기"를 눌러 주세요.', true); if (page === 1) show([], 0); });
 }
 var moreRanked = false;
 document.getElementById('more').addEventListener('click', function () { if (nextPage) search(listQ, moreRanked, nextPage); });
