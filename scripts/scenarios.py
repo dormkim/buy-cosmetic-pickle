@@ -41,6 +41,11 @@ def placeholder_words():
     return [w.strip() for w in m.group(1).split(",") if w.strip()][:5] if m else ["선크림"]
 
 
+def category_words():
+    """첫 화면 종류 단추에 적힌 낱말. 누르면 몰 검색에 그대로 보내므로 결과가 있어야 한다."""
+    return [w for w in re.findall(r'data-cat="([^"]*)"', (ROOT / "mini-app" / "index.html").read_text(encoding="utf-8")) if w]
+
+
 def pin_tools(m):
     """도구 목록은 한 실행에 한 번만 받는다. 도구 지문 · 계약(C1) · health 가 같은 답을 보게 한다(실패도 같은 실패)."""
     real = m.list_tools
@@ -95,6 +100,12 @@ def run(m):
         add(f"S{i}", f"화면 예시 검색 '{q}'", status, f"{len(offers)}개" + (f", 가격 없음 {bad[:3]}" if bad else ""))
         if first is None and offers:
             first = next((o for o in offers if o.get("available")), offers[0])
+
+    empty, down = [], []
+    for w in category_words():
+        r = c.get("/api/search", query_string={"q": w})
+        (down if r.status_code != 200 else empty if not (r.get_json() or {}).get("offers") else []).append(w)
+    add("K1", "종류 단추마다 상품이 있나", "fail" if down else "warn" if empty else "pass", f"연결 실패 {down} · 0개 {empty}" if down or empty else f"{len(category_words())}개 모두 있음")
 
     r = c.get("/api/search", query_string={"q": "zzqx없는상품이름"})
     d = r.get_json() or {}

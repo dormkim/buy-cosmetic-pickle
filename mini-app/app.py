@@ -2,7 +2,7 @@
 
 화면이 /api/search · /api/offer 를 부르면 buy-cosmetic.com 공개 MCP(search_offers · get_offer)를 대신 불러 결과를 줄여서 돌려준다.
 v2(0.4)부터 주문서까지 만든다: 이메일 인증 코드 → create_order → 결제 화면 주소. 결제(pay_order)는 부르지 않고, 카드 값은 받지 않는다.
-받는 분 정보(profile.json)는 내 피클 컴퓨터에만 저장하고, 구매자 토큰은 메모리에만 둔다(최대 20분).
+받는 분 정보(profile.json)는 내 피클 컴퓨터에만 저장하고, 구매자 토큰은 파일에도 화면에도 통째로 두지 않는다(최대 20분).
 표준 라이브러리와 Flask 만 쓴다.
 """
 
@@ -19,7 +19,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.8.4"
+UA = "buy-cosmetic-pickle-miniapp/0.9.0"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
@@ -271,6 +271,9 @@ def index():
     return send_from_directory(app.root_path, "index.html")
 
 
+PAGE_MAX = 50
+
+
 @app.get("/api/search")
 def search():
     q = (request.args.get("q") or "").strip()[:200]
@@ -278,12 +281,15 @@ def search():
         args = {"q": q} if q else {}  # 낱말이 없으면 몰의 첫 목록(첫 화면)
         if request.args.get("list") == "coupang":
             args["list"] = "coupang"
+        page = request.args.get("page", 1, type=int)
+        if 1 < page <= PAGE_MAX:
+            args["page"] = page
         data = call_tool("search_offers", args)
     except (urllib.error.URLError, RuntimeError, ValueError, KeyError) as e:
         return jsonify(ok=False, detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), 502
     offers = [slim(o) for o in data.get("offers", []) if isinstance(o, dict)]
     know_names(offers)
-    return jsonify(ok=True, query_match=data.get("query_match"), ui=ui_text(data), offers=offers)
+    return jsonify(ok=True, query_match=data.get("query_match"), has_next=data.get("has_next") is True, ui=ui_text(data), offers=offers)
 
 
 @app.get("/api/offer")
@@ -338,6 +344,32 @@ def img():
 DATA_DIR = os.environ.get("MINIAPP_DATA_DIR") or os.environ.get("DATA_DIR") or app.root_path
 NAMES_FILE = os.path.join(DATA_DIR, "names.json")
 PICKS = os.path.join(DATA_DIR, "picks.json")
+VIEWS_MAX, ORDERS_MAX = 5, 3
+
+
+def load_picks():
+    try:
+        d = json.load(open(PICKS, encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [x for x in d if isinstance(x, dict)] if isinstance(d, list) else []
+
+
+def is_order(x):
+    return x.get("kind") == "payment"
+
+
+def save_pick(item):
+    """최신 먼저. 본 상품과 주문서를 따로 세어, 상품을 여러 개 구경해도 방금 만든 주문서가 밀려나지 않게 한다."""
+    kept, n = [item], {True: 0, False: 0}
+    n[is_order(item)] += 1
+    for x in load_picks():
+        same_view = not is_order(x) and not is_order(item) and x.get("offer_id") == item["offer_id"]
+        if same_view or n[is_order(x)] >= (ORDERS_MAX if is_order(x) else VIEWS_MAX):
+            continue
+        n[is_order(x)] += 1
+        kept.append(x)
+    write_private(PICKS, kept)
 
 
 @app.post("/api/pick")
@@ -349,21 +381,34 @@ def pick():
         return jsonify(ok=False), 400
     item = {"offer_id": oid, "name": load_names().get(oid, ""),
             "link": f"{SITE}/o/{oid}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle"}
-    try:
-        old = json.load(open(PICKS, encoding="utf-8"))
-    except (OSError, ValueError):
-        old = []
-    write_private(PICKS, ([item] + [x for x in old if x.get("offer_id") != oid])[:5])
+    save_pick(item)
     return jsonify(ok=True)
 
 
 @app.get("/api/last")
 def last_picks():
-    """최근에 고른 상품(최대 5개, 최신 먼저). 피클이 사용자에게 링크를 보낼 때 쓴다."""
-    try:
-        return jsonify(ok=True, picks=json.load(open(PICKS, encoding="utf-8")))
-    except (OSError, ValueError):
-        return jsonify(ok=True, picks=[])
+    """최근에 본 상품(최대 5개)과 만든 주문서(최대 3개, kind=payment). 최신 먼저. 피클이 사용자에게 링크를 보낼 때 쓴다."""
+    return jsonify(ok=True, picks=load_picks())
+
+
+@app.get("/api/again")
+def again():
+    """다시 열었을 때 첫 화면 위에 보일 상품: 지난 주문서(최대 2개) 먼저, 그다음 본 상품(최대 3개).
+    가격은 저장하지도 넘기지도 않는다. 화면이 상품마다 /api/offer 로 지금 가격을 새로 받는다. 결제 주소도 넘기지 않는다."""
+    items, seen = [], set()
+    for ordered, most in ((True, 2), (False, 3)):
+        n = 0
+        for x in load_picks():
+            oid = str(x.get("offer_id", ""))
+            if is_order(x) != ordered or oid in seen or not OFFER_ID.match(oid) or n == most:
+                continue
+            seen.add(oid)
+            n += 1
+            item = {"offer_id": oid, "name": plain_name(x.get("name")) or load_names().get(oid, ""), "ordered": ordered}
+            if ordered:
+                item["pay_until"] = text(x.get("pay_until"), 40)
+            items.append(item)
+    return jsonify(ok=True, items=items)
 
 
 # ---------------------------------------------------------------- 계약 확인(몰이 바뀌어도 이 판이 아직 맞나)
@@ -371,7 +416,7 @@ def last_picks():
 # 이 판이 부르는 도구와 보내는 인자. 바이코스메틱 MCP 의 tools/list 와 맞대어 본다.
 # 도구가 사라졌거나, 우리가 보내는 인자가 없어졌거나, 우리가 안 보내는 인자가 새로 '필수'가 되면 이 판은 낡았다.
 CONTRACT = {
-    "search_offers": ("q",),
+    "search_offers": ("q", "page"),
     "get_offer": ("offer_id",),
     "request_email_verification": ("email", "benefit_code"),
     "confirm_email_verification": ("email", "code"),
@@ -459,6 +504,44 @@ EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,}$")
 TOKENS = {}  # idempotency_key -> (buyer_token, email 소문자, 받은 시각)
 TOKEN_TTL = 19 * 60
 PAY_PREFIX = SITE + "/"
+REQUEST_MAX = 500
+# 인증한 토큰은 서버 규칙으로 20분 동안 새 코드 없이 다음 주문에도 쓸 수 있다(confirm_email_verification 도구 설명, 12/22 확인).
+# 그런데 피클은 요청마다 백엔드를 새로 띄워 메모리(TOKENS)가 남지 않는다. 그래서 토큰을 두 조각으로 가른다:
+# 무작위 조각은 파일(pass.json)에, 그 조각과 섞은 값은 열려 있는 화면의 메모리에만. 한쪽만으로는 토큰을 알 수 없고, 화면을 닫으면 끝난다.
+PASS_FILE = os.path.join(DATA_DIR, "pass.json")
+
+
+def split_token(tok):
+    """토큰을 가르고 화면이 들고 있을 조각을 돌려준다. 저장하지 못하면 빈 글자(다음 주문에 코드를 다시 받을 뿐이다)."""
+    data = json.dumps(tok[:2]).encode()
+    pad = os.urandom(len(data))  # 인증할 때마다 새로 만들고 한 번만 쓴다
+    try:
+        write_private(PASS_FILE, {"half": pad.hex(), "at": tok[2]})
+    except OSError:
+        return ""
+    return bytes(a ^ b for a, b in zip(data, pad)).hex()
+
+
+def join_token(half):
+    """화면이 보낸 조각과 파일의 조각을 합친다. 시간이 지났거나 맞지 않으면 None."""
+    try:
+        d = json.load(open(PASS_FILE, encoding="utf-8"))
+        mine, theirs, at = bytes.fromhex(d["half"]), bytes.fromhex(half), float(d["at"])
+        if len(mine) != len(theirs) or not 0 <= time.time() - at <= TOKEN_TTL:
+            return None
+        token, email = json.loads(bytes(a ^ b for a, b in zip(mine, theirs)))
+        return (token, email, at) if isinstance(token, str) and isinstance(email, str) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def drop_pass():
+    try:
+        os.remove(PASS_FILE)
+    except OSError:  # 남아도 이 조각만으로는 아무것도 못 하고, 몰이 이미 거절한 토큰이다
+        pass
+
+
 AUTH_ERRORS = {"email_verification_required", "authentication_required", "buyer_token_invalid", "unauthorized"}
 
 
@@ -620,12 +703,21 @@ def clear_benefit():
     return jsonify(ok=True, code="")
 
 
-def remember(item):
-    try:
-        old = json.load(open(PICKS, encoding="utf-8"))
-    except (OSError, ValueError):
-        old = []
-    write_private(PICKS, ([item] + old)[:5])
+@app.post("/api/clear")
+def clear_all():
+    """저장한 것을 한 번에 지운다: 받는 분 정보 · 본 상품과 주문서 기록 · 상품 이름 · 혜택 코드 · 인증 조각. 바이코스메틱을 부르지 않는다."""
+    left = []
+    for name, path in (("받는 분 정보", PROFILE), ("본 상품", PICKS), ("상품 이름", NAMES_FILE), ("혜택 코드", BENEFIT_FILE), ("인증 정보", PASS_FILE)):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append(name)
+    TOKENS.clear()
+    if left:
+        return jsonify(ok=False, code="not_cleared", detail="지우지 못한 정보가 있어요(" + " · ".join(left) + "). 잠시 뒤 다시 눌러 주세요."), 500
+    return jsonify(ok=True)
 
 
 def fail(e, status=502, **extra):
@@ -698,9 +790,10 @@ def order():
     code = re.sub(r"\D", "", str(d.get("code", "")))
     for k in [k for k, t in TOKENS.items() if time.time() - t[2] > TOKEN_TTL]:
         TOKENS.pop(k, None)  # 다 된 토큰은 메모리에도 남기지 않는다
-    tok = TOKENS.get(ikey)
+    tok = TOKENS.get(ikey) or join_token(d.get("pass"))
     seen = {}  # 이번 인증에서 받은 쿠폰 · 프로모션 결과. 주문서가 실패해도 화면에 보여 준다(인증은 이미 끝났다).
-    # 코드가 오면 늘 코드로 새로 인증한다. 코드 없이 쓰는 토큰은 같은 주문(같은 키 · 같은 이메일)의 재시도뿐이다.
+    # 코드가 오면 늘 코드로 새로 인증한다. 코드 없이 가는 길은 둘뿐이고 모두 같은 이메일 · 20분 안이다:
+    # 같은 주문(같은 키)의 재시도, 그리고 방금 인증한 화면이 조각(pass)을 들고 온 주문.
     if len(code) == 8 or not tok or tok[1] != email or time.time() - tok[2] > TOKEN_TTL:
         if len(code) != 8:
             return jsonify(ok=False, code="code_required", detail="메일로 받은 8자리 코드를 넣어 주세요"), 400
@@ -710,8 +803,13 @@ def order():
         except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
             return fail(e)
         TOKENS[ikey] = tok
+        half = split_token(tok)
+        if half:
+            seen["pass"] = {"half": half, "seconds": TOKEN_TTL}
         if benefit_result(got):
-            seen = {"benefit": benefit_result(got)}
+            seen["benefit"] = benefit_result(got)
+    asked = d.get("request")  # 주문 확인 화면의 "요청한 내용". 사용자가 비웠으면 칸을 보내지 않는다(기준가 주문)
+    asked = " ".join("".join(c if c.isprintable() else " " for c in asked).split())[:REQUEST_MAX] if isinstance(asked, str) else None
     query = str(d.get("query", "")).strip()[:100]
     args = {"idempotency_key": ikey, "buyer_token": tok[0],
             "name": p["name"], "phone": p["phone"], "email": p["email"], "address1": p["address1"],
@@ -719,7 +817,9 @@ def order():
     for k in ("postal_code", "address2"):
         if p[k]:
             args[k] = p[k]
-    if query:
+    if asked:
+        args["q_request"] = asked
+    elif asked is None and query:
         args["q_request"] = f"피클 미니앱에서 '{query}'(으)로 검색해 이 상품을 골랐습니다."
     try:
         # 저장된 값이 아니라 이 주문의 인증 메일을 청할 때 보낸 코드다(화면이 들고 있다). 그 뒤에 코드를 바꾸거나 지워도
@@ -728,6 +828,8 @@ def order():
     except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
         if isinstance(e, McpError) and e.code in AUTH_ERRORS:
             TOKENS.pop(ikey, None)
+            drop_pass()
+            seen.pop("pass", None)
         if not isinstance(e, McpError):  # 답을 못 받았을 뿐 주문은 만들어졌을 수 있다. 실패라고 말해 또 주문하게 하지 않는다.
             return jsonify(ok=False, code="order_unknown", idempotency_key=ikey, **seen), 502
         return fail(e, **seen)
@@ -742,8 +844,8 @@ def order():
            "summary": text(_obj(o.get("buyer_summary")).get("text"), 2000), "idempotency_key": args["idempotency_key"]}
     if out["payment_url"]:
         try:
-            remember({"offer_id": oid, "name": load_names().get(oid, ""), "kind": "payment",
-                      "order_no": out["order_no"], "link": out["payment_url"]})
+            save_pick({"offer_id": oid, "name": load_names().get(oid, ""), "kind": "payment",
+                       "order_no": out["order_no"], "link": out["payment_url"], "pay_until": text(out["payment_due_at"], 40)})
         except OSError:
             pass
     return jsonify(ok=True, order=out, **seen)

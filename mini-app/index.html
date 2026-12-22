@@ -16,7 +16,7 @@
   --accent:#d42f1f;--ok:#1d7a46;
   --pri:#1b1b1f;--pri-fg:#ffffff;--pri-soft:#f4f5f7;
   --r-sm:4px;--r:4px;--r-lg:8px;
-  --fs-xs:13px;--fs-sm:13px;--fs:15px;--fs-lg:18px;--fs-xl:22px;
+  --fs-xs:13px;--fs-sm:13px;--fs:15px;--fs-lg:18px;--fs-xl:22px;--fs-in:16px;--fs-code:28px;--tap:48px;
 }
 /* 어두운 모드: 몰에 없어 같은 토큰을 어둡게 옮긴 값. --fg on --bg 15.62:1 · --muted on --bg 7.62:1 · --accent on --bg 6.58:1 ·
    --pri-fg on --pri 15.62:1 · --fg on --card 14.42:1 · --muted on --card 7.03:1 */
@@ -27,102 +27,196 @@
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}  /* 단추의 display 가 hidden 을 이기지 않게 */
+html.lock,html.lock body{overflow:hidden}  /* 상세 · 주문 화면이 떠 있는 동안 뒤 목록이 같이 움직이지 않게 */
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  word-break:keep-all;overflow-wrap:anywhere;  /* 한글은 낱말 단위로 줄을 바꾸고, 한 줄보다 긴 낱말만 끊는다 */
   padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
-h1{font-size:var(--fs-xl);font-weight:800;letter-spacing:-.02em;margin:4px 0 2px}
-.sub{color:var(--muted);font-size:var(--fs-sm);margin:0 0 14px}
-form{display:flex;gap:8px;margin-bottom:12px}
-input{flex:1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);color:var(--fg);font-size:16px}
-input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
-button,.btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 16px;border:1px solid var(--pri);border-radius:var(--r);
-  background:var(--pri);color:var(--pri-fg);font:inherit;font-size:var(--fs);font-weight:600;min-height:44px;cursor:pointer;text-decoration:none}
+main{max-width:720px;margin:0 auto}
+h1{font-size:var(--fs-xl);font-weight:700;letter-spacing:-.02em;margin:0}
+h2{font-size:var(--fs-lg);font-weight:700;margin:0}h3{font-size:var(--fs);font-weight:700;margin:20px 0 4px}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+form{display:flex;gap:8px}
+input,textarea{flex:1;min-width:0;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--card);color:var(--fg);font:inherit;font-size:var(--fs-in);min-height:44px}
+textarea{display:block;width:100%;resize:vertical}
+::placeholder{color:var(--muted);opacity:1}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:var(--r);padding:10px 16px;
+  background:var(--pri);color:var(--pri-fg);font:inherit;font-size:var(--fs);font-weight:600;min-height:44px;cursor:pointer;text-decoration:none;text-align:center}
 button:disabled{opacity:.55;cursor:default}
+button:active:not(:disabled),.btn:active{opacity:.8}
 .btn2{background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:500}
 .status{color:var(--muted);font-size:var(--fs-sm);min-height:20px;margin:6px 0}
 .status.err{color:var(--accent)}.status.ok{color:var(--ok)}
-ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
-li{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px}
-li img{width:84px;height:84px;object-fit:cover;border-radius:var(--r);flex:none;background:var(--soft)}
-.info{min-width:0;flex:1}
+.help{margin:4px 0 0;font-size:var(--fs-xs);color:var(--muted)}
+
+/* 종류 단추 · 정렬 */
+.cats{position:sticky;top:0;z-index:5;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;background:var(--bg);margin:4px -16px 0;padding:4px 16px}
+.cats::-webkit-scrollbar{display:none}
+.cats button{flex:none;width:5.4em;background:var(--soft);color:var(--fg);font-weight:500;border-radius:999px;padding:8px 0}
+.cats button[aria-pressed=true]{background:var(--pri);color:var(--pri-fg);font-weight:600}
+.tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px}
+.sorts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;margin-left:auto}
+.sorts button{background:transparent;color:var(--muted);font-size:var(--fs-sm);font-weight:500;padding:8px 6px}
+.sorts button[aria-pressed=true]{color:var(--fg);font-weight:700}
+.note{color:var(--muted);font-size:var(--fs-xs);margin:0 0 4px}
+
+/* 목록: 차례 · 사진 · 브랜드 · 이름 · 가격 */
+ul{list-style:none;margin:0;padding:0}
+#list li{border-top:1px solid var(--line)}
+.item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;background:transparent;color:var(--fg);border:0;border-radius:0;font-weight:400;text-align:left}
+.item .no{flex:none;width:20px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.thumb{flex:none;width:80px;height:80px;object-fit:cover;border-radius:var(--r-lg);background:var(--soft);display:block}
+span.thumb,span.photo{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:var(--fs-xs);text-align:center}
+.info{min-width:0;flex:1;display:block}
+.info>span{display:block}
 .brand{color:var(--muted);font-size:var(--fs-xs);font-weight:600}
-.name{font-size:var(--fs-sm);margin:2px 0 6px;overflow-wrap:anywhere}
-.price{font-variant-numeric:tabular-nums;font-size:var(--fs-lg);font-weight:800;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.name{font-size:var(--fs);line-height:1.4;overflow-wrap:anywhere}
+.item .name{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0 0 4px}
+.info>.price,.price{font-variant-numeric:tabular-nums;font-size:var(--fs-lg);line-height:1.4;font-weight:700;display:flex;align-items:baseline;gap:0 6px;flex-wrap:wrap}
 .price s{color:var(--muted);font-size:var(--fs-xs);font-weight:400}
 .price .pct{color:var(--accent)}            /* 할인만 강조색 */
 .price .sale{color:var(--fg)}
 .sold{color:var(--muted);font-size:var(--fs-sm);font-weight:500}
-.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+.unit{color:var(--muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+#more{width:100%;margin-top:8px}
+.skel{height:80px;margin:12px 0;border-radius:var(--r-lg);background:var(--soft)}
+
+/* 다시 쓰기: 지난 주문서 · 본 상품 */
+.again{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px 8px;scrollbar-width:none}
+.again::-webkit-scrollbar{display:none}
+.acard{flex:none;width:272px;max-width:86vw;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--card);padding:12px}
+.acard:only-child{width:100%;max-width:none}
+.acard .tag{font-size:var(--fs-xs);font-weight:600;color:var(--muted);margin:0}
+.acard .item{padding:4px 0 8px;flex:1}
+.acard .thumb{width:56px;height:56px}
+.acard .name{font-size:var(--fs-sm)}
+.acard .price{font-size:var(--fs)}.acard b{color:var(--fg);user-select:text;-webkit-user-select:text}
+.acard>button.buy{width:100%;min-height:var(--tap)}
+
+/* 전체 화면으로 뜨는 상세 · 주문 화면 */
+.sheet{position:fixed;inset:0;z-index:20;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);display:flex;flex-direction:column}
+.bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--bg);border-bottom:1px solid var(--line);
+  padding:max(4px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 4px max(4px,env(safe-area-inset-left))}
+.bar .back{background:transparent;color:var(--fg);padding:8px 12px}
+.body,#order>.pad{width:100%;max-width:720px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left));flex:1 0 auto}
+.photo{display:block;width:100%;max-width:360px;height:42vh;max-height:360px;object-fit:contain;margin:0 auto 16px;border-radius:var(--r-lg);background:var(--soft)}
+.detail .name{font-size:var(--fs-lg);font-weight:600;margin:2px 0 8px}
+.detail .price{font-size:var(--fs-xl)}
+.foot{position:sticky;bottom:0;z-index:2;background:var(--bg);border-top:1px solid var(--line);
+  padding:8px max(16px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.foot button{display:flex;width:100%;max-width:688px;margin:0 auto;min-height:var(--tap)}
+.foot .sold{display:block;text-align:center;padding:12px}
+.opts{margin-top:16px}
+.opt{width:100%;justify-content:space-between;gap:12px;margin-top:8px;background:transparent;color:var(--fg);border:1px solid var(--line);font-weight:400;font-size:var(--fs-sm);text-align:left}
+.opt span{overflow-wrap:anywhere;min-width:0}.opt b{flex:none;font-variant-numeric:tabular-nums}
+.opt[aria-current=true]{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
 .rank{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line);font-size:var(--fs-xs);font-weight:600}
 .facts{font-size:var(--fs-sm);margin-top:4px}
-.diff{font-size:var(--fs-sm);font-weight:600;margin-top:6px}
+.diff{font-size:var(--fs);font-weight:600;margin-top:8px}
 .diff .cond{color:var(--muted);font-weight:400;font-size:var(--fs-xs)}
 .cmpwhen{color:var(--muted);font-size:var(--fs-xs);margin:4px 0 0}
-.row button.look{min-height:44px}
-table.cmp,table.disp{border-collapse:collapse;margin-top:6px;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;width:100%}
-table.cmp th,table.cmp td,table.disp th,table.disp td{border-top:1px solid var(--line);padding:4px 6px 4px 0;text-align:left;font-weight:400}
+table.cmp,table.disp{border-collapse:collapse;margin-top:8px;font-size:var(--fs-sm);font-variant-numeric:tabular-nums;width:100%}
+table.cmp th,table.cmp td,table.disp th,table.disp td{border-top:1px solid var(--line);padding:8px 6px 8px 0;text-align:left;font-weight:400}
 table.cmp th,table.disp th{color:var(--muted);white-space:nowrap;padding-right:10px}table.cmp td.n{text-align:right;font-weight:600;white-space:nowrap}
 table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg)}  /* 강조는 굵게만(강조색은 할인에만) */
 .meta{color:var(--muted);font-size:var(--fs-xs);margin-top:4px}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.row .btn,.row button{font-size:var(--fs-sm);padding:8px 12px;min-height:36px;border-radius:var(--r-sm)}
-/* 주 단추(주문하기)는 보조 링크보다 작지 않게: 폭 전체 · 본문 글자 · 50px(UI 비교 12/22) */
-.row button.buy{width:100%;font-size:var(--fs);padding:12px 16px;min-height:50px;font-weight:600}
-.url{margin:6px 0 0;font-size:var(--fs-xs);color:var(--muted);word-break:break-all;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-.say{margin-top:8px;padding:10px 12px;border-radius:var(--r);background:var(--soft);font-size:var(--fs-sm)}.say p{margin:0 0 4px;color:var(--muted)}.say b{user-select:text;-webkit-user-select:text}
-.help{margin:2px 0 0;font-size:var(--fs-xs);color:var(--muted)}
-.more{margin-top:4px;font-size:var(--fs-xs);color:var(--muted)}.more summary{cursor:pointer;min-height:24px}
-.note{color:var(--muted);font-size:var(--fs-xs);margin-top:16px}
-.trust{list-style:none;margin:0 0 14px;padding:10px 12px;border-radius:var(--r);background:var(--soft);font-size:12.5px;line-height:1.6;color:var(--muted);display:block}
-.trust li{display:block;border:0;padding:0;margin:0;background:none;border-radius:0}
-.trust b{color:var(--fg);font-weight:600}
-#order{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px}
-#order h2{font-size:var(--fs-lg);margin:0 0 4px}
-#order .pick{color:var(--muted);font-size:var(--fs-sm);margin:0 0 10px;overflow-wrap:anywhere}
-#order label{display:block;font-size:var(--fs-xs);color:var(--muted);margin:8px 0 3px}
-#order input{width:100%;flex:none;font-size:16px;padding:10px}
+.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:8px}
+.linkbox .help,.actions+p,.saved .help{margin-top:8px}
+.linkbox{margin-top:16px}.linkbox .btn{width:100%;min-height:var(--tap)}
+.url{margin:8px 0 0;font-size:var(--fs-xs);color:var(--muted);word-break:break-all;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.say{margin-top:8px;padding:12px;border-radius:var(--r);background:var(--soft);font-size:var(--fs-sm)}.say p{margin:0 0 4px;color:var(--muted)}.say b{font-size:var(--fs);user-select:text;-webkit-user-select:text}
+.more{font-size:var(--fs-sm);color:var(--muted)}
+summary{cursor:pointer;min-height:44px;padding:12px 0}
+
+/* 주문 화면 */
+.pick{color:var(--muted);font-size:var(--fs-sm);margin:0 0 8px;overflow-wrap:anywhere}
+.what{display:flex;gap:12px;align-items:center;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.what .thumb{width:64px;height:64px}
+.who{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}.who p{margin:0;overflow-wrap:anywhere;min-width:0}.who button{flex:none}
+#order label{display:block;font-size:var(--fs-sm);color:var(--muted);margin:12px 0 4px}
+#order input,#order textarea{width:100%;flex:none}
 #order input[aria-invalid=true]{border-color:var(--accent)}
-#order .chk{display:flex;gap:6px;align-items:center;font-size:var(--fs-sm);color:var(--fg);margin-top:10px}
-#order .chk input{width:auto}
-#order .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-#order .done dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0;font-size:14px}
-#order .done dt{color:var(--muted)}#order .done dd{margin:0;font-variant-numeric:tabular-nums}
-.linkbox{margin-top:8px}
-.benefit{margin:0 0 12px;font-size:var(--fs-sm)}.benefit summary{cursor:pointer;min-height:24px}
-.benefit label{display:block;font-size:var(--fs-xs);color:var(--muted);margin:8px 0 3px}
+#order .chk{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm);color:var(--fg);min-height:44px;margin:8px 0 0}
+#order .chk input{width:20px;height:20px;min-height:0;margin:0}
+#order #o_code{font-size:var(--fs-code);letter-spacing:.16em;text-align:center;font-variant-numeric:tabular-nums}
+#order .actions{display:grid;grid-auto-rows:1fr;gap:8px;margin-top:16px}#order .actions button{min-height:var(--tap)}
+#order dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:8px 0 16px}
+#order dt{color:var(--muted)}#order dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+.benefit{margin:16px 0 0;font-size:var(--fs-sm)}
+.benefit label{display:block;font-size:var(--fs-sm);color:var(--muted);margin:0 0 4px}
 .benefit .line{display:flex;gap:8px;align-items:center}.benefit .line b{flex:1;font-size:var(--fs);letter-spacing:.04em;user-select:text;-webkit-user-select:text}
-.benefit .line button{flex:none}#order .benefit{margin:12px 0 0}#order .benefit .line input{flex:1;width:auto;min-width:0}
+.benefit .line button{flex:none}#order .benefit .line input{flex:1;width:auto;min-width:0}
+
+.trust{font-size:var(--fs-sm);color:var(--muted)}
+.trust ul{padding:12px;margin:0 0 12px;border-radius:var(--r);background:var(--soft);line-height:1.6}
+.trust li+li{margin-top:4px}.trust b{color:var(--fg);font-weight:600}
+.saved{margin-top:24px}
 </style>
 </head>
 <body>
+<main>
 <h1>바이코스메틱</h1>
-<p class="sub">바이코스메틱 가격을 실시간으로 찾아요</p>
-<ul class="trust" aria-label="이 미니앱이 하는 일과 안 하는 일">
-  <li><b>주문서까지만 만들어요.</b> 결제는 바이코스메틱 결제 화면에서 직접 해요.</li>
-  <li><b>카드 정보를 받지 않아요.</b> 배송지·연락처는 내 피클 컴퓨터의 나만 읽는 파일에만 저장하고, 주문할 때만 바이코스메틱에 보내요.</li>
-  <li><b>buy-cosmetic.com에만 연결해요.</b> 코드는 GitHub에 공개돼 있어요.</li>
-</ul>
-<form id="f">
-  <input id="q" name="q" placeholder="예: 선크림, 토리든, 수분크림" autocomplete="off" enterkeyhint="search" maxlength="200">
+<details class="trust">
+  <summary>주문서까지만 만들고 카드 정보는 받지 않아요</summary>
+  <ul aria-label="이 미니앱이 하는 일과 안 하는 일">
+    <li><b>주문서까지만 만들어요.</b> 결제는 바이코스메틱 결제 화면에서 직접 해요.</li>
+    <li><b>카드 정보를 받지 않아요.</b> 배송지·연락처는 내 피클 컴퓨터의 나만 읽는 파일에만 저장하고, 주문할 때만 바이코스메틱에 보내요. 본 상품과 혜택 코드도 같은 폴더에 저장하고, 맨 아래에서 한 번에 지울 수 있어요.</li>
+    <li><b>buy-cosmetic.com에만 연결해요.</b> 코드는 GitHub에 공개돼 있어요.</li>
+  </ul>
+</details>
+<div id="upd" class="status err" role="status" hidden></div>
+<section id="again" aria-label="지난번에 본 상품과 주문"></section>
+<form id="f" role="search">
+  <input id="q" name="q" aria-label="브랜드나 상품 이름" placeholder="예: 선크림, 토리든, 수분크림" autocomplete="off" enterkeyhint="search" maxlength="200">
   <button id="b" type="submit">찾기</button>
 </form>
-<div id="benefit" class="benefit" aria-live="polite"></div>
-<div id="s" class="status" role="status" aria-live="polite"></div>
+<div class="cats" role="group" aria-label="종류">
+  <button type="button" id="c0" data-cat="" aria-pressed="true">전체</button>
+  <button type="button" id="c1" data-cat="세럼" aria-pressed="false">세럼</button>
+  <button type="button" id="c2" data-cat="크림" aria-pressed="false">크림</button>
+  <button type="button" id="c3" data-cat="토너" aria-pressed="false">토너</button>
+  <button type="button" id="c4" data-cat="선크림" aria-pressed="false">선크림</button>
+  <button type="button" id="c5" data-cat="앰플" aria-pressed="false">앰플</button>
+  <button type="button" id="c6" data-cat="로션" aria-pressed="false">로션</button>
+  <button type="button" id="c7" data-cat="미스트" aria-pressed="false">미스트</button>
+  <button type="button" id="c8" data-cat="패드" aria-pressed="false">패드</button>
+</div>
+<div class="tools">
+  <div id="s" class="status" role="status" aria-live="polite"></div>
+  <div class="sorts" id="sorts" role="group" aria-label="받은 결과 정렬" hidden>
+    <button type="button" id="sort_shop" data-sort="shop" aria-pressed="true">기본 순</button>
+    <button type="button" id="sort_price" data-sort="price" aria-pressed="false">할인가 싼 순</button>
+    <button type="button" id="sort_unit" data-sort="unit" aria-pressed="false" hidden>10ml당 싼 순</button>
+  </div>
+</div>
 <button id="ranking" type="button" class="btn2" hidden>쿠팡 랭킹 순</button>
-<div id="upd" class="status err" role="status" hidden></div>
-<ul id="list"></ul>
-<section id="order" hidden aria-live="polite"></section>
 <p class="note" id="note">할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.</p>
+<div id="skel" aria-hidden="true"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+<ul id="list"></ul>
+<button id="more" type="button" class="btn2" hidden>더 보기</button>
+<div id="benefit" class="benefit" aria-live="polite"></div>
+<section id="saved" class="saved" aria-live="polite">
+  <button type="button" class="btn2" data-wipe="ask">저장한 정보 지우기</button>
+  <p class="help">받는 분 정보, 본 상품과 주문 기록, 혜택 코드를 한 번에 지워요.</p>
+</section>
+</main>
+<section id="order" class="sheet" role="dialog" aria-modal="true" aria-label="주문서 만들기" hidden></section>
 <nav id="known" hidden>
 <a href="https://buy-cosmetic.com/o/A000000016697-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000118803-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000128529-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000130138-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000137488-003?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000144177-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000147080-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000156111-019?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000156111-c76045793502?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000157350-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000158615-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000165465-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000159562-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000159562-c94111707663?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000159562-c94121089395?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000161508-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000166436-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000166510-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000166510-c88374438517?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -132,10 +226,9 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000000180162-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000180162-c80265071820?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000181078-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000188682-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000188682-c88341083054?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000188874-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000188874-c87121919204?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000188898-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000189000-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000189004-006?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000189181-005?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -149,17 +242,14 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000000203971-c90973035797?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000204071-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000204071-c88457914615?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000204635-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000207225-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000210867-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000215979-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000215979-c91539399249?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000217620-005?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000217620-c95636928987?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000219717-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000219717-c92618767617?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000222698-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000222703-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000223423-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000223625-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000223627-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000225217-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000226201-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -180,30 +270,28 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000000232213-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000232304-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000239660-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000239660-c3019823343?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000239660-c90187996198?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000243499-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000245087-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000245087-c95078794256?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000245091-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000245091-c91577529954?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000245094-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000245094-c80007190663?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000245794-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000245794-c91540863409?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000248402-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000248498-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000248498-c95390883749?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000248500-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000249580-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000250472-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000250472-c92514176934?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000250773-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000251062-002?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000251062-c94112777979?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000251229-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000251468-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000252979-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000253592-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000254661-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000255227-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000255383-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000255579-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000255579-c96095364554?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000255607-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000255607-c5458700691?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000255752-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000255852-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000256045-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -211,7 +299,7 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000000258294-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000258294-c95898895691?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000258297-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000258297-c94444300261?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000258830-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000258834-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000258834-c95769278925?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000259223-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -219,12 +307,9 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000000259657-004?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000259927-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000260329-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000260337-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000260338-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000260515-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000261065-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000261442-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000000263055-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000264302-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000264302-c94541915543?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000264460-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -232,6 +317,7 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000000265815-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000267842-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000268068-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000000268104-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000268161-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000268161-c93973051374?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000000269535-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -239,10 +325,12 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000001001884-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001001884-c86296370652?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002035-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000001002064-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000001002206-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000001002206-c4226206150?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002235-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002370-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002370-c95916948255?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/A000001002372-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002383-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001002384-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001003173-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -256,7 +344,6 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000001004697-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001004758-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001004778-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/A000001004780-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001004805-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001005216-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001005240-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
@@ -285,62 +372,62 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/A000001006572-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001006573-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/A000001007671-001?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP1172045584-c86294676742?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP1176713569-c70153899684?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP1176713569-c84723561571?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP1336185682-c76910546722?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP1652980485-c70805826748?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP180935998-c4336942233?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP1907308941-c95968039276?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP2032659726-c71442742522?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP35285539-c96189544397?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP4500298441-c72701011513?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP4547762840-c82142522117?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP5620031383-c76393927221?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6145211823-c79093788835?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP6251552746-c96191277746?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6362267096-c74811862973?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6458657382-c72766119592?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP6460642556-c70557700633?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6595067556-c3563336965?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP6596164190-c91945980505?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP6596164185-c3563336966?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP6610846086-c82212499133?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6641056251-c82402320512?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6935965567-c83983029552?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP6995056735-c3139334636?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP7184272798-c85275820645?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP7088724221-c84823090046?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7197114016-c85332495806?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7232503577-c85499654739?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP7251215319-c85587057065?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP7251215104-c88811786281?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7355823388-c94225724546?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP7567666756-c82626740746?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP7368462442-c86479884165?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP7444557678-c86469250569?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7649617612-c95588836404?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7654669112-c96483605669?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7673796268-c79923189403?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7694655931-c3458241306?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7802266248-c92726066201?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP7810882395-c88449825956?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP7897590084-c93348949627?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP7941987392-c89116830022?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP8123879001-c90087907026?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP8129056541-c90116133185?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8133102277-c76144598855?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP8215941815-c86251834520?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP8215941815-c86772005510?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8248313840-c91732462872?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP8217044096-c81383485507?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP8330725092-c79923886105?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8341856205-c91111094286?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP8359740077-c91942038460?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8605627574-c91144563762?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP86251834536-c86251834536?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8633754180-c86285370248?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8741120600-c3000250773?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP8680056754-c95631976657?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP8714134687-c88252656804?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP8784984721-c93999628974?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP8879865540-c92899906150?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9009298742-c93382429937?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9072524953-c73417351384?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP9184319650-c94097005346?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9204337126-c95181440212?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
-<a href="https://buy-cosmetic.com/o/CP9260358297-c94363819040?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9304025604-c95692975234?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9383832183-c96070144315?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9433049132-c95012394887?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP9513874167-c95305546876?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP9521340832-c95335908610?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9627932615-c95693925194?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP9774376510-c96513275138?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
+<a href="https://buy-cosmetic.com/o/CP9796610367-c95181598412?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 </nav>
 <nav hidden>
 <a href="https://buy-cosmetic.com/orders/find"></a>
@@ -384,9 +471,11 @@ function ago(iso) {
   if (!iso) return '';
   var t = new Date(iso).getTime(); if (!isFinite(t)) return '';
   var m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  return m < 60 ? m + '분 전 확인' : m < 48 * 60 ? Math.round(m / 60) + '시간 전 확인' : Math.round(m / 1440) + '일 전 확인';
+  return m < 1 ? '방금 확인' : m < 60 ? m + '분 전 확인' : m < 48 * 60 ? Math.round(m / 60) + '시간 전 확인' : Math.round(m / 1440) + '일 전 확인';
 }
-var last = [];
+var last = [], mallOrder = [], again = [];  // 지금 보이는 목록 · 몰이 준 차례 그대로의 목록 · 다시 쓰기 상품 [{offer_id, name, ordered, pay_until, offer, failed}]
+// 상품을 가리키는 값(ref): 목록은 차례 숫자, 다시 쓰기는 'a0' 꼴.
+function pool(ref) { ref = String(ref); return ref[0] === 'a' ? (again[ref.slice(1)] || {}).offer : last[ref]; }
 // 피클은 이 파일에 처음부터 적혀 있던 주소만 연다. 그래서 상품 주소를 아래 nav#known 에 미리 적어 두고, 거기 있는 주소만 링크로 그린다.
 // 누르면 채팅으로 말이 가는 prompt: 링크는, 링크로 받아 설치한 앱에서는 막힌다. 눌러도 반응 없는 단추 대신 채팅에 할 말을 적어 준다.
 // (둘 다 12/22 실제 피클 1.1.24 에서 확인)
@@ -404,19 +493,62 @@ function linkBlock(url, label, chatLine, what, attrs, cls) {
   return '<div class="linkbox">' + sayBox(chatLine, what) + '<details class="more"' + (attrs || '') + '><summary>주소 보기</summary>' + addr + '</details></div>';
 }
 var FIND = '<a class="btn go btn2" href="https://buy-cosmetic.com/orders/find">주문 확인 열기</a>';
-function remember(i) {
-  var o = last[i]; if (!o) return;
+function remember(ref) {
+  var o = pool(ref); if (!o) return;
   fetch('api/pick', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ offer_id: o.offer_id, name: o.name }) }).catch(function () {});
 }
 document.addEventListener('click', function (e) {
-  var t = e.target && e.target.closest ? e.target.closest('[data-i],[data-buy],[data-look],[data-act]') : e.target;
+  var t = e.target && e.target.closest ? e.target.closest('[data-i],[data-open],[data-buy],[data-look],[data-act],[data-back],[data-cat],[data-sort],[data-wipe]') : e.target;
   if (!t || !t.dataset) return;
-  if (t.dataset.i != null) { remember(Number(t.dataset.i)); return; }  // 링크는 막지 않고 그대로 열리게 둔다
-  if (t.dataset.buy != null) { remember(Number(t.dataset.buy)); startOrder(Number(t.dataset.buy)); return; }
-  if (t.dataset.look != null) { lookPrices(Number(t.dataset.look), t); return; }
-  if (t.dataset.act) { orderAct(t.dataset.act, t); }
+  var d = t.dataset;
+  if (d.i != null) { remember(d.i); return; }  // 링크는 막지 않고 그대로 열리게 둔다
+  if (d.open != null) { openDetail(d.open); return; }
+  if (d.buy != null) { remember(d.buy); startOrder(d.buy); return; }
+  if (d.look != null) { lookPrices(Number(d.look), t); return; }
+  if (d.back != null) { back(); return; }
+  if (d.cat != null) { document.getElementById('q').value = ''; search(d.cat); return; }
+  if (d.sort) { sortBy = d.sort; render(sorted()); drawTools(); return; }
+  if (d.wipe) { wipe(d.wipe, t); return; }
+  if (d.act) { orderAct(d.act, t); }
 });
+
+// ---- 화면 층: 첫 화면(home) → 상세(detail) → 주문(order). 앱 안의 "뒤로"는 방문 기록이 막힌 환경에서도 늘 되고,
+// 방문 기록을 쓸 수 있으면 기기의 뒤로 가기로도 같은 층이 닫힌다.
+var view = 'home', openRef = null, depth = 0;
+function layer(v) { return v === 'order' ? sec() : v === 'detail' && openRef != null ? document.getElementById('d' + openRef) : null; }
+function go(v) {
+  if (v !== 'order' && od && od.done) { od = null; loadAgain(); }  // 끝난 주문은 닫을 때 비운다
+  if (v === 'order' && !od || v === 'detail' && !pool(openRef)) v = 'home';
+  var was = openRef, d = layer('detail');
+  view = v; if (d) d.hidden = v !== 'detail';
+  sec().hidden = v !== 'order';
+  if (v === 'home') openRef = null;
+  if (document.documentElement) document.documentElement.classList.toggle('lock', v !== 'home');
+  var to = v === 'home' ? was != null && document.querySelector && document.querySelector('[data-open="' + was + '"]') : layer(v) && layer(v).querySelector && layer(v).querySelector('.back');
+  if (to && to.focus) to.focus({ preventScroll: true });
+}
+function forward(v) {
+  if (view === v) { go(v); return; }
+  go(v);
+  try { history.pushState({ bc: v, n: depth + 1 }, ''); depth++; } catch (_) {}
+}
+function back() {
+  var to = view === 'order' && openRef != null && !(od && od.done) ? 'detail' : 'home', n = to === 'detail' ? 1 : depth;
+  go(to);
+  if (n && depth >= n) { depth -= n; try { history.go(-n); } catch (_) {} }
+}
+if (window.addEventListener) {
+  window.addEventListener('popstate', function (e) { var st = e.state || {}; depth = st.n || 0; go(st.bc || 'home'); });
+  document.addEventListener('keydown', function (e) {
+    var box = layer(view); if (!box) return;
+    if (e.key === 'Escape' && !e.isComposing) { back(); return; }
+    if (e.key !== 'Tab') return;
+    var all = Array.prototype.filter.call(box.querySelectorAll('button,a[href],input,textarea,summary'), function (x) { return !x.disabled && x.offsetParent; });
+    var end = e.shiftKey ? all[0] : all[all.length - 1];  // 떠 있는 화면 밖으로 초점이 나가지 않게 처음과 끝을 잇는다
+    if (all.length && document.activeElement === end) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0]).focus(); }
+  });
+}
 var SOURCE_NAMES = { oliveyoung: '올리브영', coupang: '쿠팡' };
 // 몰 표시 규격 v1(display): {version: 1, rows: [{label, value, emphasis?}]} 최대 8줄. 백엔드가 꼴 · 값을 걸러 주고, 화면도 꼴을 다시 본다.
 // 글자만 그린다(링크 · 그림 · html 없음). 강조는 굵게만 — 강조색은 할인에만 쓴다.
@@ -472,33 +604,115 @@ function comparison(o, i) {
     out += '<div class="row"><button type="button" class="btn2 look" data-look="' + i + '">판매처 가격 보기</button></div>';
   return out + displayRows(o.display);
 }
+function price(o) {
+  return Number.isFinite(o.discount_price)
+    ? (Number.isFinite(o.discount_percent) || typeof o.discount_percent === 'string' ? '<span class="pct">' + esc(o.discount_percent) + '%</span>' : '') +
+      '<span class="sale">' + won(o.discount_price) + '</span><s>' + won(o.price) + '</s>'
+    : won(o.price);
+}
+var SOLD = '<span class="sold">지금은 살 수 없어요</span>';
+function photo(o, cls) {
+  return o.image ? '<img class="' + cls + '" src="api/img?u=' + encodeURIComponent(o.image) + '" alt="" loading="lazy">' : '<span class="' + cls + '">사진 없음</span>';
+}
+// 사진 주소는 있는데 받지 못한 경우도 깨진 그림 대신 같은 자리에 글자로 둔다(error 는 위로 올라오지 않아 잡는 단계에서 듣는다).
+document.addEventListener('error', function (e) {
+  var t = e.target; if (!t || t.tagName !== 'IMG') return;
+  var x = document.createElement('span'); x.className = t.className; x.textContent = '사진 없음'; t.replaceWith(x);
+}, true);
+// 목록 한 줄. 누르면 상세가 전체 화면으로 열린다.
+function row(o, ref, no) {
+  var u = o.unit_price;
+  return '<button type="button" class="item" data-open="' + ref + '">' + (no ? '<span class="no">' + no + '</span>' : '') + photo(o, 'thumb') +
+    '<span class="info">' + (o.brand ? '<span class="brand">' + esc(o.brand) + '</span>' : '') + '<span class="name">' + esc(o.name) + '</span>' +
+    '<span class="price">' + (o.available ? price(o) : SOLD) + '</span>' +
+    (o.available && u && typeof u.per === 'string' && Number.isFinite(u.discounted_minor) ? '<span class="unit">' + esc(u.per) + '당 ' + won(u.discounted_minor) + '</span>' : '') +
+    '</span></button>';
+}
+// 같은 상품의 다른 구성(용량 · 기획). 몰은 같은 상품에 같은 앞 번호를 붙인다. 이미 받은 목록에 있는 것만 보이고, 없으면 그리지 않는다.
+function options(o, ref) {
+  var base = function (x) { var m = /^([^-]+)-/.exec(x && x.offer_id || ''); return m ? m[1] : ''; };
+  if (!base(o)) return '';
+  var rows = last.map(function (x, i) { return { x: x, i: i }; }).filter(function (r) { return base(r.x) === base(o) && r.x.offer_id !== o.offer_id && r.x.available; }).slice(0, 5);
+  if (!rows.length) return '';
+  var line = function (x, attrs) {
+    return '<button type="button" class="opt"' + attrs + '><span>' + esc(x.name) + '</span><b>' + won(Number.isFinite(x.discount_price) ? x.discount_price : x.price) + '</b></button>';
+  };
+  return '<div class="opts"><h3>같은 상품의 다른 구성</h3>' + line(o, ' aria-current="true"') + rows.map(function (r) { return line(r.x, ' data-open="' + r.i + '"'); }).join('') + '</div>';
+}
+function detail(o, ref) {
+  var when = ago(o.checked_at);
+  return '<section class="sheet detail" id="d' + ref + '" role="dialog" aria-modal="true" aria-label="상품 자세히 보기"' + (view === 'detail' && String(ref) === String(openRef) ? '' : ' hidden') + '>' +
+    '<div class="bar"><button type="button" class="back" data-back>‹ 뒤로</button></div><div class="body">' + photo(o, 'photo') +
+    (o.brand ? '<div class="brand">' + esc(o.brand) + '</div>' : '') + '<div class="name">' + esc(o.name) + '</div>' +
+    '<div class="price">' + (o.available ? price(o) : SOLD) + '</div>' +
+    (o.available && Number.isFinite(o.discount_price) ? '<p class="help">요청한 내용을 적은 주문에 붙는 할인가예요. 주문 화면에 미리 적혀 있어요.</p>' : '') +
+    comparison(o, ref) + (when ? '<div class="meta">가격 ' + when + '</div>' : '') + options(o, ref) +
+    linkBlock(o.link, '바이코스메틱에서 보기', KNOWN[o.link] ? '방금 고른 상품 링크 보내 줘' : '바이코스메틱에서 ' + o.name + ' 링크 보내 줘', '상품', ' data-i="' + ref + '"', 'btn2') +
+    '</div><div class="foot">' + (o.available ? '<button type="button" class="buy" data-buy="' + ref + '">주문하기</button>' : SOLD) + '</div></section>';
+}
+function li(o, i) { return '<li id="i' + i + '">' + row(o, i, i + 1) + detail(o, i) + '</li>'; }
 function render(items) {
-  var ul = document.getElementById('list');
   last = items;
-  ul.innerHTML = items.map(function (o, i) {
-    var price = Number.isFinite(o.discount_price)
-      ? (Number.isFinite(o.discount_percent) || typeof o.discount_percent === 'string' ? '<span class="pct">' + esc(o.discount_percent) + '%</span>' : '') +
-        '<span class="sale">' + won(o.discount_price) + '</span><s>' + won(o.price) + '</s>'
-      : won(o.price);
-    var when = ago(o.checked_at);
-    return '<li>' + (o.image ? '<img src="api/img?u=' + encodeURIComponent(o.image) + '" alt="" loading="lazy">' : '<img alt="">') +
-      '<div class="info">' + (o.brand ? '<div class="brand">' + esc(o.brand) + '</div>' : '') + '<div class="name">' + esc(o.name) + '</div>' +
-      '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
-      comparison(o, i) + (when ? '<div class="meta">' + when + '</div>' : '') +
-      (o.available ? '<div class="row"><button type="button" class="buy" data-buy="' + i + '">주문하기</button></div>' : '') +
-      linkBlock(o.link, '바이코스메틱에서 보기', KNOWN[o.link] ? '방금 고른 상품 링크 보내 줘' : '바이코스메틱에서 ' + o.name + ' 링크 보내 줘', '상품', ' data-i="' + i + '"', 'btn2') +
-      '</div></li>';
-  }).join('');
+  document.getElementById('list').innerHTML = items.map(li).join('');
+}
+// 새로 받은 상품 하나를 끼워 넣고 그 줄만 다시 그린다(다른 사진을 다시 받지 않게). 줄을 못 찾으면 목록 전체를 그린다.
+function put(ref, offer) {
+  ref = String(ref);
+  var box = document.getElementById('d' + ref), top = box && box.scrollTop || 0;
+  if (ref[0] === 'a') { again[ref.slice(1)].offer = offer; drawAgain(); }
+  else {
+    var i = Number(ref), old = last[i], at = mallOrder.indexOf(old), el = document.getElementById('i' + i);
+    last[i] = offer; if (at >= 0) mallOrder[at] = offer;
+    if (el && el.parentNode) el.outerHTML = li(offer, i); else render(last);
+  }
+  box = document.getElementById('d' + ref);
+  if (box && view === 'detail' && String(openRef) === ref) { box.scrollTop = top; if (document.activeElement === document.body) box.querySelector('.back').focus({ preventScroll: true }); }
+}
+function fresh(o) {
+  return fetch('api/offer?id=' + encodeURIComponent(o.offer_id)).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok || !d.offer) throw new Error('offer');
+    d.offer.compared = true; return d.offer;
+  });
+}
+function openDetail(ref) {
+  var o = pool(ref), box; if (!o) return;
+  box = layer('detail'); if (box) box.hidden = true;  // 다른 구성으로 옮겨 갈 때
+  openRef = ref; remember(ref); forward('detail');
+  box = layer('detail'); if (box) box.scrollTop = 0;
+  // 누른 상품 하나만 지금 가격 · 큰 사진으로 다시 받는다. 못 받아도 목록에서 받은 값은 그대로 보인다.
+  if (!o.compared) fresh(o).then(function (n) { if (pool(ref) === o) put(ref, n); }).catch(function () {});
 }
 function lookPrices(i, b) {
-  var o = last[i], list = last; if (!o) return;
+  var o = last[i]; if (!o) return;
   b.disabled = true; b.textContent = '확인하고 있어요…';
-  fetch('api/offer?id=' + encodeURIComponent(o.offer_id)).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.ok) throw new Error('offer');
-    if (last !== list) return;  // 그 사이 다른 검색을 했으면 버린다
-    d.offer.compared = true; list[i] = d.offer; render(list);
-    if (!Array.isArray(d.offer.source_prices)) setStatus('이 상품은 판매처 가격이 없어요.');
+  fresh(o).then(function (n) {
+    if (last[i] !== o) return;  // 그 사이 다른 검색을 했으면 버린다
+    put(i, n);
+    if (!Array.isArray(n.source_prices)) setStatus('이 상품은 판매처 가격이 없어요.');
   }).catch(function () { b.disabled = false; b.textContent = '다시 확인하기'; });
+}
+
+// ---- 다시 쓰기: 지난 주문서와 본 상품. 저장된 것은 상품 번호와 이름뿐이고, 가격은 열 때마다 새로 받는다.
+function drawAgain() {
+  var box = document.getElementById('again'); if (!box) return;
+  if (!again.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="again">' + again.map(function (a, n) {
+    var o = a.offer, unpaid = a.ordered && Date.parse(a.pay_until) > Date.now();
+    return '<div class="acard"><p class="tag">' + (unpaid ? '방금 만든 주문서' : a.ordered ? '지난번 주문서' : '지난번에 본 상품') + '</p>' +
+      (o ? row(o, 'a' + n) : '<div class="item"><span class="thumb"></span><span class="info"><span class="name">' + esc(a.name || '상품') + '</span><span class="sold">' +
+        (a.failed ? '지금 가격을 받지 못했어요' : '지금 가격을 받고 있어요…') + '</span></span></div>') +
+      (unpaid ? '<p class="help">아직 결제 전이면 ' + esc(kst(a.pay_until).replace(' (한국 시간)', '')) + '까지 결제할 수 있어요.' + (n ? '' : ' 피클 채팅에 <b>방금 만든 주문 결제 링크 보내 줘</b>라고 말해 주세요.') + '</p>'
+        : a.ordered && o && o.available ? '<button type="button" class="buy" data-buy="a' + n + '">다시 주문하기</button>' : '') + '</div>';
+  }).join('') + '</div>' + again.map(function (a, n) { return a.offer ? detail(a.offer, 'a' + n) : ''; }).join('');
+}
+function loadAgain() {
+  return fetch('api/again').then(function (r) { return r.json(); }).then(function (d) {
+    if (view === 'detail' && String(openRef)[0] === 'a') return;  // 보고 있는 상세를 바꿔치지 않는다
+    var mine = again = (Array.isArray(d.items) ? d.items : []).slice(0, 5); drawAgain();
+    mine.forEach(function (a, n) {
+      fresh(a).then(function (o) { if (again === mine) put('a' + n, o); }).catch(function () { if (again === mine) { a.failed = true; drawAgain(); } });
+    });
+  }).catch(function () {});
 }
 var ranking = document.getElementById('ranking');
 fetch('api/search-options').then(function (r) { return r.json(); }).then(function (options) {
@@ -506,24 +720,54 @@ fetch('api/search-options').then(function (r) { return r.json(); }).then(functio
   if (options.ui) applyUi(options.ui);
 }).catch(function () {});
 ranking.addEventListener('click', function () {
-  var q = document.getElementById('q').value.trim();
+  var q = document.getElementById('q').value.trim() || listQ;
   if (q) search(q, true);
   else document.getElementById('q').focus();
 });
-var searchNo = 0;
-function search(q, ranked) {
-  var mine = ++searchNo, b = document.getElementById('b'); ranking.disabled = b.disabled = true; setStatus('찾는 중이에요…');
-  fetch('api/search?q=' + encodeURIComponent(q) + (ranked ? '&list=coupang' : '')).then(function (r) { return r.json(); }).then(function (d) {
-    if (mine !== searchNo) return;  // 늦게 온 앞 검색 결과는 버린다
-    ranking.disabled = b.disabled = false;
-    if (d.ui && Object.keys(d.ui).length) applyUi(d.ui);
-    if (!d.ok) { setStatus(d.detail || '찾지 못했어요', true); render([]); return; }
-    if (!d.offers.length) { setStatus('맞는 상품이 없어요. 브랜드나 상품 이름으로 찾아 주세요.'); render([]); return; }
-    if (!q) { setStatus('바이코스메틱 상품 ' + d.offers.length + '개를 먼저 보여 드려요. 찾는 상품이 있으면 위에 적어 주세요.'); render(d.offers); return; }
-    setStatus(d.offers.length + '개' + (d.query_match === 'all' ? '' : ' (낱말 일부만 맞은 결과 포함)'));
-    render(d.offers);
-  }).catch(function () { if (mine !== searchNo) return; ranking.disabled = b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
+// 종류 단추는 몰 검색에 그 낱말을 그대로 보낸다(이름이나 브랜드에 든 글자로 찾음).
+var CATS = ['', '세럼', '크림', '토너', '선크림', '앰플', '로션', '미스트', '패드'];
+var sortBy = 'shop', SORTS = {
+  price: function (o) { return Number.isFinite(o.discount_price) ? o.discount_price : o.price; },
+  unit: function (o) { return o.unit_price && o.unit_price.discounted_minor; } };
+// 받은 결과 안에서만 차례를 바꾼다. 살 수 없거나 값이 없는 상품은 뒤로 보내고, 같은 값이면 몰 차례를 지킨다.
+function sorted() {
+  var by = SORTS[sortBy]; if (!by) return mallOrder.slice();
+  var val = function (o) { var v = o.available ? by(o) : NaN; return Number.isFinite(v) ? v : Infinity; };
+  return mallOrder.slice().sort(function (a, b) { var x = val(a), y = val(b); return x === y ? 0 : x - y; });
 }
+var listQ = '', nextPage = 0;  // 지금 목록을 찾은 낱말 · 더 받을 쪽(0 이면 없음)
+function drawTools() {
+  var units = mallOrder.filter(function (o) { return o.available && Number.isFinite(SORTS.unit(o)); });
+  document.getElementById('sorts').hidden = mallOrder.length < 2;
+  document.getElementById('sort_unit').hidden = units.length < 2 || units.some(function (o) { return o.unit_price.per !== units[0].unit_price.per; });
+  ['shop', 'price', 'unit'].forEach(function (k) { document.getElementById('sort_' + k).ariaPressed = String(k === sortBy); });
+  CATS.forEach(function (w, i) { document.getElementById('c' + i).ariaPressed = String(w === listQ); });
+  document.getElementById('more').hidden = !nextPage;
+}
+var searchNo = 0;
+function search(q, ranked, page) {
+  page = page || 1;
+  var mine = ++searchNo, b = document.getElementById('b'), more = document.getElementById('more');
+  var free = function () { ranking.disabled = b.disabled = more.disabled = false; document.getElementById('skel').hidden = true; };
+  ranking.disabled = b.disabled = more.disabled = true; setStatus('찾는 중이에요…');
+  var show = function (items, next) {
+    listQ = q; mallOrder = items; nextPage = next; if (!items.length || document.getElementById('sort_unit').hidden && sortBy === 'unit') sortBy = 'shop';
+    render(sorted()); drawTools();
+  };
+  fetch('api/search?q=' + encodeURIComponent(q) + (ranked ? '&list=coupang' : '') + (page > 1 ? '&page=' + page : '')).then(function (r) { return r.json(); }).then(function (d) {
+    if (mine !== searchNo) return;  // 늦게 온 앞 검색 결과는 버린다
+    free();
+    if (d.ui && Object.keys(d.ui).length) applyUi(d.ui);
+    if (!d.ok) { setStatus(d.detail || '찾지 못했어요', true); if (page === 1) show([], 0); return; }
+    var got = page > 1 ? mallOrder.concat(d.offers.filter(function (o) { return !mallOrder.some(function (x) { return x.offer_id === o.offer_id; }); })) : d.offers;
+    if (!got.length) { setStatus('맞는 상품이 없어요. 브랜드나 상품 이름으로 찾아 주세요.'); show([], 0); return; }
+    var next = d.has_next === true ? page + 1 : 0;
+    setStatus((q ? "'" + q + "' 검색 결과 " : '상품 ') + got.length + '개' + (!q || d.query_match === 'all' ? '' : ' (낱말 일부만 맞은 결과 포함)'));
+    moreRanked = ranked; show(got, next);
+  }).catch(function () { if (mine !== searchNo) return; free(); setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); if (page === 1) show([], 0); });
+}
+var moreRanked = false;
+document.getElementById('more').addEventListener('click', function () { if (nextPage) search(listQ, moreRanked, nextPage); });
 // ---- 혜택 코드(선택). 읽기 · 저장은 백엔드(api/benefit)가 하고, 화면은 첫 화면과 주문서 두 곳에 같은 상태를 그린다.
 var benefit = { code: '', text: '', note: '', err: false };  // 저장된 코드 · 아직 저장하지 않은 글 · 알림 한 줄
 var BENEFIT_INPUTS = ['benefit_top', 'benefit_order'];
@@ -542,6 +786,7 @@ function drawBenefit() {
   if (top) top.innerHTML = benefit.code ? benefitBox('benefit_top') :
     '<details' + (benefit.text || benefit.note ? ' open' : '') + '><summary>혜택 코드가 있나요?</summary>' + benefitBox('benefit_top') + '</details>';
   if (inOrder) inOrder.innerHTML = benefitBox('benefit_order');
+  drawGo();
 }
 function benefitCall(url, body, done) {
   return post(url, body).then(function (d) {
@@ -553,10 +798,15 @@ function saveBenefit() { return benefitCall('api/benefit', { text: benefit.text 
 // "넣기"를 누르지 않고 다음으로 가도 붙여 넣은 코드가 빠지지 않게 한다. 읽지 못해도 주문은 막지 않는다.
 function flushBenefit() { return !benefit.code && benefit.text.trim() ? saveBenefit() : Promise.resolve(); }
 document.addEventListener('input', function (e) {
-  if (!e.target || !e.target.dataset || e.target.dataset.benefitInput == null) return;
+  if (!e.target || !e.target.dataset) return;
+  if (e.target.id === 'o_request' && od) { od.request = e.target.value; drawHint(); return; }
+  // 8자리를 다 넣으면 단추를 누르지 않아도 주문서를 만든다(주문 확인 화면에서 이미 알렸다). 틀리면 빈 칸에서 다시 넣는다.
+  if (e.target.id === 'o_code') { if (e.target.value.replace(/\D/g, '').length === 8) orderAct('make', document.getElementById('o_make')); return; }
+  if (e.target.dataset.benefitInput == null) return;
   benefit.text = e.target.value; benefit.note = '';
   document.querySelectorAll('.bnote').forEach(function (n) { n.remove(); });  // 새로 적으면 앞 알림은 지운다
   BENEFIT_INPUTS.forEach(function (id) { var x = document.getElementById(id); if (x && x !== e.target) x.value = benefit.text; });
+  drawGo();
 });
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && !e.isComposing && e.target && e.target.dataset && e.target.dataset.benefitInput != null) { e.preventDefault(); saveBenefit(); }
@@ -576,51 +826,107 @@ function benefitResult(r) {
   return out ? '<div class="say got"><b>이메일 인증 결과</b>' + out + '</div>' : '';
 }
 // ---- 주문서까지 (v2). 카드 값은 여기서 받지 않는다.
-var od = null; // { offer, query, key, step }
+var od = null; // { offer, query, request, key, step, profile, sent, mailed, got, done, busy }
+// 방금 인증한 화면만 들고 있는 조각 { half, until, email, sent }. 토큰 자체가 아니고, 화면을 닫으면 사라진다(app.py 의 split_token 설명).
+var pass = null;
+// 코드 없이 갈 수 있나: 서버가 정한 20분 안이고, 같은 이메일이고, 인증 때 보낸 혜택 코드가 지금과 같을 때만.
+function passOk() {
+  return !!(pass && od && od.profile && Date.now() < pass.until && pass.email === String(od.profile.email).toLowerCase() && pass.sent === benefit.code && !benefit.text.trim());
+}
 var FIELDS = [['name', '받는 분 이름', 'name'], ['phone', '전화번호(숫자만)', 'tel'], ['email', '이메일(인증 코드를 받아요)', 'email'],
   ['postal_code', '우편번호(선택)', 'postal-code'], ['address1', '주소', 'address-line1'], ['address2', '상세 주소(선택)', 'address-line2']];
 var MSG = { verification_code_invalid: '코드가 맞지 않아요. 메일의 8자리를 다시 확인해 주세요.',
   verification_code_expired: '코드가 만료됐어요. 코드를 다시 받아 주세요.',
   mail_rate_limited: '메일을 잠시 보낼 수 없어요. 조금 뒤 다시 받아 주세요.',
-  code_required: '메일로 받은 8자리 코드를 넣어 주세요.', invalid_field: '빨간 칸을 확인해 주세요.',
+  code_required: '메일로 받은 8자리 코드를 넣어 주세요.', invalid_field: '빨간색으로 표시한 정보를 확인해 주세요.',
   order_unknown: '주문서가 만들어졌는지 확인하지 못했어요. 다시 주문하기 전에 메일이나 주문 확인 화면을 먼저 봐 주세요.',
+  email_verification_required: '인증 시간이 지났어요. 코드를 다시 받아 주세요.',
   quantity_limit_exceeded: '이 상품은 한 주문에 1개까지예요.', network: '바이코스메틱에 연결하지 못했어요.' };
 function sec() { return document.getElementById('order'); }
-function startOrder(i) {
-  var o = last[i]; if (!o) return;
-  od = { offer: o, query: (document.getElementById('q').value || '').trim(), key: newKey(), step: 'info' };
-  fetch('api/profile').then(function (r) { return r.json(); }).then(function (d) { drawInfo(d.profile || {}); })
-    .catch(function () { drawInfo({}); });
+// 요청한 내용: 이 상품을 어떻게 골랐는지 있는 그대로 미리 적어 두고, 주문 전에 보이고 고칠 수 있게 한다. 이 칸이 비면 10% 할인이 붙지 않는다(몰 규칙).
+function requestLine(ref) {
+  if (String(ref)[0] === 'a') return again[ref.slice(1)].ordered ? '피클 미니앱에서 지난번에 주문서를 만든 상품을 다시 골랐어요.' : '피클 미니앱에서 지난번에 본 상품을 다시 골랐어요.';
+  return listQ ? "피클 미니앱에서 '" + listQ + "' 검색으로 이 상품을 골랐어요." : '피클 미니앱 첫 목록에서 이 상품을 골랐어요.';
 }
+function startOrder(ref) {
+  var o = pool(ref); if (!o) return;
+  // 메일을 보러 갔다 온 사이 화면을 닫았어도, 같은 상품이면 코드 넣는 자리로 돌아간다(코드는 20분 동안 쓸 수 있다).
+  if (od && od.step === 'code' && od.offer.offer_id === o.offer_id && Date.now() - od.mailed < 19 * 60000) { forward('order'); return; }
+  var mine = od = { offer: o, query: listQ, request: requestLine(ref), key: newKey(), step: 'info' };
+  sec().innerHTML = head() + '<p class="status">저장한 정보를 불러오고 있어요…</p></div>'; forward('order');
+  fetch('api/profile').then(function (r) { return r.json(); }).then(function (d) { if (od === mine) drawStart(d.profile || {}); })
+    .catch(function () { if (od === mine) drawStart({}); });
+}
+// 저장한 정보가 다 있으면 입력 칸 대신 확인 화면부터 보인다.
+function drawStart(p) {
+  od.profile = p;
+  if (p.name && p.address1 && /^\d{10,11}$/.test(p.phone || '') && /^[^@\s]+@[^@\s]+$/.test(p.email || '')) drawConfirm(); else drawInfo(p);
+}
+function priceNow() {
+  var o = od.offer; return od.request && od.request.trim() && Number.isFinite(o.discount_price) ? o.discount_price : o.price || o.discount_price;
+}
+function hint() {
+  var o = od.offer; if (!Number.isFinite(o.discount_price) || !Number.isFinite(o.price)) return '';
+  return od.request && od.request.trim() ? '적은 내용은 주문과 함께 바이코스메틱에 보내요. 비우면 할인 없이 ' + won(o.price) + '이에요.'
+    : '비어 있어서 할인 없이 ' + won(o.price) + '으로 주문해요. 적으면 ' + won(o.discount_price) + '이에요.';
+}
+function drawHint() {
+  var h = document.getElementById('o_hint'), p = document.getElementById('o_price');
+  if (h) h.textContent = hint(); if (p) p.textContent = won(priceNow());
+}
+function requestBox() {
+  return '<label for="o_request">요청한 내용</label><textarea id="o_request" rows="2" maxlength="500">' + esc(od.request || '') + '</textarea><p class="help" id="o_hint">' + esc(hint()) + '</p>';
+}
+function bar(label) { return '<div class="bar"><button type="button" class="back" data-act="close">‹ ' + label + '</button><h2>주문서 만들기</h2></div>'; }
+// 여는 <div class="pad"> 를 닫는 일은 부른 쪽이 한다.
 function head() {
-  return '<h2>주문서 만들기</h2><p class="pick">' + esc(od.offer.name) + ' · ' + won(od.offer.discount_price || od.offer.price) + '</p>';
+  return bar('뒤로') + '<div class="pad"><div class="what">' + photo(od.offer, 'thumb') + '<div class="info"><div class="name">' + esc(od.offer.name) + '</div>' +
+    '<div class="price"><span id="o_price">' + won(priceNow()) + '</span></div><div class="help">1개 · 한 주문에 1개까지예요</div></div></div>';
 }
+function note(msg, ok) { return msg ? '<p class="status ' + (ok ? 'ok' : 'err') + '" role="' + (ok ? 'status' : 'alert') + '">' + esc(msg) + '</p>' : ''; }
 function drawInfo(p, bad, msg, okMsg) {
-  var s = sec(); s.hidden = false;
-  s.innerHTML = head() + FIELDS.map(function (f) {
-    return '<label for="o_' + f[0] + '">' + f[1] + '</label><input id="o_' + f[0] + '" autocomplete="' + f[2] + '" value="' +
+  var s = sec(); od.step = 'info';
+  s.innerHTML = head() + '<h3>받는 분 정보</h3>' + note(msg) + note(okMsg, true) + FIELDS.map(function (f) {
+    return '<label for="o_' + f[0] + '">' + f[1] + '</label><input id="o_' + f[0] + '" autocomplete="' + f[2] + '"' +
+      (f[0] === 'phone' || f[0] === 'postal_code' ? ' inputmode="numeric"' : f[0] === 'email' ? ' type="email"' : '') + ' value="' +
       esc(p[f[0]] || '') + '"' + ((bad || []).indexOf(f[0]) >= 0 ? ' aria-invalid="true"' : '') + '>';
-  }).join('') + '<label class="chk"><input type="checkbox" id="o_save" checked> 내 피클에 저장해서 다음에 채워 두기</label>' +
+  }).join('') + '<label class="chk"><input type="checkbox" id="o_save"' + (od.save === false ? '' : ' checked') + '> 내 피클에 저장해서 다음에 채워 두기</label>' +
+    requestBox() + '<div id="o_benefit" class="benefit">' + benefitBox('benefit_order') + '</div>' +
+    '<div class="actions"><button type="button" class="main" data-act="send">인증 코드 받기</button>' +
+    '<button type="button" class="btn2" data-act="saveprofile">정보만 저장</button></div>' +
+    '<p class="help">메일로 온 8자리 코드를 넣으면 주문서를 바로 만들어요. 결제는 그다음 바이코스메틱에서 해요. 정보만 저장은 메일을 보내지 않아요.</p></div>';
+  s.scrollTop = 0;
+}
+// 두 번째 주문부터: 저장한 정보를 한눈에 확인하고 바로 코드로 간다.
+function drawConfirm(msg) {
+  var s = sec(), p = od.profile; od.step = 'confirm';
+  s.innerHTML = head() + note(msg) + benefitResult(od.got) + '<h3>받는 분</h3><div class="who"><p>' + esc(p.name) + ' · ' + esc(p.phone) + '<br>' +
+    esc([p.postal_code ? '(' + p.postal_code + ')' : '', p.address1, p.address2].filter(Boolean).join(' ')) + '<br>' + esc(p.email) + '</p>' +
+    '<button type="button" class="btn2" data-act="edit">바꾸기</button></div>' + requestBox() +
     '<div id="o_benefit" class="benefit">' + benefitBox('benefit_order') + '</div>' +
-    (msg ? '<p class="status err">' + esc(msg) + '</p>' : '') + (okMsg ? '<p class="status ok">' + esc(okMsg) + '</p>' : '') +
-    '<div class="actions"><button type="button" data-act="send">인증 코드 받기</button>' +
-    '<button type="button" class="btn2" data-act="saveprofile">정보만 저장</button>' +
-    '<button type="button" class="btn2" data-act="close">닫기</button></div>' +
-    '<p class="pick">바이코스메틱 구매자 인증이 20분짜리라, 주문할 때마다 메일로 8자리 코드를 받아요. 정보만 저장은 메일을 보내지 않아요.</p>';
-  if (s.scrollIntoView) s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    '<div class="actions"><button type="button" class="main" data-act="go" id="o_go"></button></div><p class="help" id="o_gohelp"></p></div>';
+  drawGo(); s.scrollTop = 0;
+}
+function drawGo() {
+  if (!od || od.step !== 'confirm') return;
+  var b = document.getElementById('o_go'), h = document.getElementById('o_gohelp'), ok = passOk(); if (!b || !h) return;
+  b.textContent = ok ? '주문서 만들기' : '인증 코드 받기';
+  h.textContent = ok ? '방금 이메일을 인증해서 이번에는 코드 없이 만들어요. 결제는 그다음 바이코스메틱에서 해요.'
+    : od.profile.email + ' 메일로 온 8자리 코드를 넣으면 주문서를 바로 만들어요. 결제는 그다음 바이코스메틱에서 해요.';
 }
 function profile() {
   var p = {}; FIELDS.forEach(function (f) { p[f[0]] = document.getElementById('o_' + f[0]).value; }); return p;
 }
 function drawCode(msg) {
-  sec().innerHTML = head() + '<p>' + esc(od.profile.email) + '로 8자리 코드를 보냈어요.</p>' + benefitResult(od.got) +
+  od.step = 'code';
+  sec().innerHTML = head() + '<h3>메일 코드 넣기</h3><p>' + esc(od.profile.email) + '로 8자리 코드를 보냈어요.</p>' + benefitResult(od.got) +
     (od.sent ? '<p class="pick">혜택 코드 ' + esc(od.sent) + '도 같이 보냈어요.</p>'
       : !benefit.code && benefit.text.trim() ? '<p class="pick">혜택 코드는 읽지 못해 빼고 보냈어요. "정보 고치기"에서 다시 넣을 수 있어요.</p>' : '') +
-    '<label for="o_code">인증 코드</label><input id="o_code" inputmode="numeric" autocomplete="one-time-code" maxlength="12">' +
-    (msg ? '<p class="status err">' + esc(msg) + '</p>' : '') +
-    '<div class="actions"><button type="button" data-act="make">주문서 만들기</button>' +
-    '<button type="button" class="btn2" data-act="resend">코드 다시 받기</button><button type="button" class="btn2" data-act="back">정보 고치기</button></div>';
-  document.getElementById('o_code').focus();
+    note(msg) + '<label for="o_code">인증 코드</label><input id="o_code" inputmode="numeric" autocomplete="one-time-code" maxlength="12">' +
+    '<p class="help">8자리를 다 넣으면 주문서를 바로 만들어요.</p>' +
+    '<div class="actions"><button type="button" class="main" data-act="make" id="o_make">주문서 만들기</button>' +
+    '<button type="button" class="btn2" data-act="resend">코드 다시 받기</button><button type="button" class="btn2" data-act="back">정보 고치기</button></div></div>';
+  sec().scrollTop = 0; document.getElementById('o_code').focus();
 }
 function kst(iso) {
   if (!iso) return '';
@@ -632,7 +938,7 @@ function payExpired(o) { var t = Date.parse(o && o.payment_due_at); return isFin
 var REORDER_LINE = '결제 링크가 만료됐으면 새로 주문하기를 눌러 주세요. 만료된 주문은 다시 열 수 없어 새 주문서가 만들어져요.';
 function drawDone(o) {
   var expired = payExpired(o);
-  sec().innerHTML = '<div class="done"><h2>주문서를 만들었어요</h2><dl><dt>상품</dt><dd>' + esc(od.offer.name) + '</dd>' +
+  sec().innerHTML = bar('처음으로') + '<div class="pad done"><h2>주문서를 만들었어요</h2><dl><dt>상품</dt><dd>' + esc(od.offer.name) + '</dd>' +
     '<dt>주문 번호</dt><dd>' + esc(o.order_no) + '</dd><dt>결제 금액</dt><dd>' + esc(won(o.total)) + '</dd>' +
     '<dt>결제기한</dt><dd>' + esc(kst(o.payment_due_at)) + '</dd></dl>' + benefitResult(od.got) +
     (o.summary ? '<p class="pick" style="white-space:pre-line">' + esc(o.summary) + '</p>' : '') +
@@ -642,57 +948,93 @@ function drawDone(o) {
     '<p class="pick" id="reorder">' + REORDER_LINE + '</p>' +
     '<div class="actions"><button type="button" class="btn2" data-act="reorder">새로 주문하기</button></div>' +
     '<p class="pick">카드 정보는 결제 화면에서만 넣어요. 기한이 지나면 주문은 저절로 취소돼요.</p></div>';
-  od.done = o;
+  sec().scrollTop = 0; od.step = 'done'; od.done = o;
 }
+// 답을 못 받은 주문. 방금 인증한 조각이 있으면 같은 주문 번호 키로 다시 물을 수 있고, 이미 만들어졌으면 몰이 그 주문을 그대로 돌려준다.
 function drawUnknown() {
-  drawCode(MSG.order_unknown);
-  sec().innerHTML += '<div class="linkbox">' + FIND + '</div>';
+  if (passOk()) drawConfirm(MSG.order_unknown); else drawCode(MSG.order_unknown);
+  sec().innerHTML += '<div class="pad">' + FIND + '</div>';
 }
 function post(url, body) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); });
 }
-function busy(btn, on) { if (btn) { btn.disabled = on; } }
+function busy(btn, on) { if (od) od.busy = on; if (btn) { btn.disabled = on; } }
 function orderAct(act, btn) {
-  if (act === 'close') { sec().hidden = true; od = null; drawBenefit(); return; }
+  if (act === 'close') { back(); return; }
+  if (!od || od.busy) return;  // 처리 중에 두 번 누르기 막기
+  if (act === 'go') act = passOk() ? 'make' : 'send';
+  if (act === 'edit') { drawInfo(od.profile); return; }
   if (act === 'back') { od.key = newKey(); od.sent = null; drawInfo(od.profile); drawBenefit(); return; }
-  if (act === 'reorder') { od.key = newKey(); od.done = od.got = od.sent = null; drawInfo(od.profile || {}); drawBenefit(); return; }
+  if (act === 'reorder') { od.key = newKey(); od.done = od.got = od.sent = null; drawStart(od.profile || {}); drawBenefit(); return; }
+  var mine = od;
   if (act === 'saveprofile') {
     var sp = profile(); busy(btn, true);
     flushBenefit().then(function () { return post('api/profile', sp); }).then(function (d) {
-      busy(btn, false);
+      busy(btn, false); if (od !== mine) return;
       if (!d.ok) { drawInfo(sp, d.fields, MSG[d.code] || d.detail); return; }
       drawInfo(d.profile || sp, [], null, '내 피클에 저장했어요. 다음 주문에 채워 둘게요.');
-    }).catch(function () { busy(btn, false); drawInfo(sp, [], '저장하지 못했어요.'); });
+    }).catch(function () { busy(btn, false); if (od === mine) drawInfo(sp, [], '저장하지 못했어요.'); });
     return;
   }
   if (act === 'send' || act === 'resend') {
-    var p = act === 'send' ? profile() : od.profile;
-    if (act === 'send') { od.save = document.getElementById('o_save').checked; }
+    var form = act === 'send' && od.step !== 'confirm', p = form ? profile() : od.profile;
+    if (form) { od.save = document.getElementById('o_save').checked; }
     var save = od.save !== false; // 다시 받기는 처음 고른 저장 여부 그대로(false 로 보내 저장한 정보를 지우던 버그)
+    var failed = function (msg, bad) { if (od === mine) { if (form || bad && bad.length) drawInfo(p, bad, msg); else if (act === 'resend') drawCode(msg); else drawConfirm(msg); } };
     busy(btn, true);
     flushBenefit().then(function () { return post('api/verify/start', Object.assign({ save: save }, p)); }).then(function (d) {
-      busy(btn, false);
-      if (!d.ok) { drawInfo(p, d.fields, MSG[d.code] || d.detail); return; }
+      busy(btn, false); if (od !== mine) return;
+      if (!d.ok) { failed(MSG[d.code] || d.detail, d.fields); return; }
       if (od.profile && od.profile.email !== p.email) { od.key = newKey(); }
-      od.profile = p; od.profile.email = d.email || p.email;
+      od.profile = p; od.profile.email = d.email || p.email; od.mailed = Date.now();
       od.sent = typeof d.benefit_code === 'string' ? d.benefit_code : ''; drawCode(); drawBenefit();
-    }).catch(function () { busy(btn, false); drawInfo(p, [], MSG.network); });
+    }).catch(function () { busy(btn, false); failed(MSG.network); });
     return;
   }
   if (act === 'make') {
-    busy(btn, true); btn.textContent = '만드는 중…';
-    post('api/order', { offer_id: od.offer.offer_id, name: od.offer.name, query: od.query, profile: od.profile,
-      code: document.getElementById('o_code').value, idempotency_key: od.key, benefit_code: od.sent || '' }).then(function (d) {
+    var box = od.step === 'confirm' ? null : document.getElementById('o_code'), half = passOk() ? pass.half : undefined;
+    if (!box && pass) od.sent = pass.sent;
+    busy(btn, true); if (btn) btn.textContent = '만드는 중…';
+    post('api/order', { offer_id: od.offer.offer_id, name: od.offer.name, query: od.query, request: od.request, profile: od.profile, pass: half,
+      code: box ? box.value : '', idempotency_key: od.key, benefit_code: od.sent || '' }).then(function (d) {
+      busy(btn, false);
+      if (d.pass && d.pass.half) pass = { half: d.pass.half, until: Date.now() + d.pass.seconds * 1000, email: String(mine.profile.email).toLowerCase(), sent: mine.sent || '' };
+      if (od !== mine) return;
       if (d.benefit) od.got = d.benefit;
       if (!d.ok) {
         if (d.code === 'invalid_field') { drawInfo(od.profile, d.fields, MSG.invalid_field); return; }
         if (d.code === 'order_unknown') { drawUnknown(); return; }
-        drawCode(MSG[d.code] || d.detail || '주문서를 만들지 못했어요.'); return;
+        if (!box && !d.pass && /^(code_required|email_verification_required|authentication_required|buyer_token_invalid|unauthorized)$/.test(d.code)) {
+          pass = null; drawConfirm(MSG.email_verification_required); return;
+        }
+        // 코드는 한 번 맞으면 닫힌다. 인증은 됐는데 주문서만 실패했으면 코드를 또 묻지 않고 확인 화면에서 다시 만들게 한다.
+        (passOk() ? drawConfirm : drawCode)(MSG[d.code] || d.detail || '주문서를 만들지 못했어요.'); return;
       }
       od.key = d.order.idempotency_key; drawDone(d.order);
-    }).catch(function () { drawUnknown(); });
+    }).catch(function () { busy(btn, false); if (od === mine) drawUnknown(); });
   }
+}
+// ---- 저장한 정보 한 번에 지우기. 한 번 더 묻고 지운다(되돌릴 수 없다).
+function wipe(step, btn) {
+  var box = document.getElementById('saved');
+  var draw = function (msg, err) {
+    box.innerHTML = (msg ? '<p class="status ' + (err ? 'err' : 'ok') + '">' + esc(msg) + '</p>' : '') + '<button type="button" class="btn2" data-wipe="ask">저장한 정보 지우기</button>' +
+      '<p class="help">받는 분 정보, 본 상품과 주문 기록, 혜택 코드를 한 번에 지워요.</p>';
+  };
+  if (step === 'ask') {
+    box.innerHTML = '<p>받는 분 정보, 본 상품과 주문 기록, 혜택 코드를 모두 지울까요?</p><p class="help">되돌릴 수 없어요. 이미 만든 주문서는 바이코스메틱에 그대로 남아요.</p>' +
+      '<div class="row"><button type="button" data-wipe="yes">모두 지우기</button><button type="button" class="btn2" data-wipe="no">그만두기</button></div>';
+    return;
+  }
+  if (step === 'no') { draw(); return; }
+  btn.disabled = true;
+  post('api/clear', {}).then(function (d) {
+    if (!d.ok) { draw(d.detail || '지우지 못했어요. 잠시 뒤 다시 눌러 주세요.', true); return; }
+    od = pass = null; again = []; benefit = { code: '', text: '', note: '', err: false };
+    try { localStorage.removeItem(key); } catch (_) {}
+    sec().innerHTML = ''; drawAgain(); drawBenefit(); draw('모두 지웠어요.');
+  }).catch(function () { draw('지우지 못했어요. 잠시 뒤 다시 눌러 주세요.', true); });
 }
 drawBenefit();
 fetch('api/benefit').then(function (r) { return r.json(); }).then(function (d) {
@@ -705,6 +1047,7 @@ document.getElementById('f').addEventListener('submit', function (e) {
   search(q);
 });
 try { var lastQ = localStorage.getItem(key); if (lastQ) { document.getElementById('q').value = lastQ; } } catch (_) {}
+loadAgain();
 search((document.getElementById('q').value || '').trim());  // 첫 화면을 비워 두지 않는다: 지난 검색어, 없으면 몰의 첫 목록
 </script>
 </body>

@@ -156,7 +156,8 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
         timed("B 검색", search)
 
         def choose() -> str:
-            page.locator("#list .buy").first.click()
+            page.locator("#list .item").first.click()  # 0.9: 목록을 누르면 상세가 열리고, 주문하기는 그 아래에 고정돼 있다
+            page.locator("#list .buy:visible").click()
             page.locator("#order").wait_for(state="visible")
             if not text_contains(page, "주문서 만들기"):
                 raise AssertionError("주문서 화면이 열리지 않아요")
@@ -168,7 +169,7 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
 
         def links() -> str:
             # 0.8.2: 피클은 파일에 미리 적힌 주소만 연다. 파는 상품은 거의 다 적혀 있어 진짜 링크다. 누르면 화면을 떠나므로 모양만 본다.
-            page.locator("#order").locator("button", has_text="닫기").click()
+            page.locator("#order .back").click()
             link = page.locator("#list a.go").first
             href = link.get_attribute("href") or ""
             if not href.startswith("https://buy-cosmetic.com/") or link.get_attribute("target"):
@@ -179,8 +180,8 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
         timed("D 링크 대비책", links)
 
         def order_form() -> str:
-            page.locator("#list .buy").first.click()
-            page.locator("#order").wait_for(state="visible")
+            page.locator("#list .buy:visible").click()
+            page.locator("#o_email").wait_for(state="visible")  # 저장한 정보를 읽은 뒤 입력 칸이 그려진다
             if page.locator("#o_email").count() != 1 or page.locator("#o_address1").count() != 1:
                 raise AssertionError("정보 입력 폼이 보이지 않아요")
             page.locator("#o_save").uncheck()
@@ -200,8 +201,7 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
                 page.locator(f"#o_{key}").fill(value)
             page.get_by_role("button", name="인증 코드 받기").click()
             page.locator("#o_code").wait_for(state="visible")
-            page.locator("#o_code").fill(read_mail_code())
-            page.get_by_role("button", name="주문서 만들기").click()
+            page.locator("#o_code").fill(read_mail_code())  # 0.9: 8자리를 다 넣으면 단추 없이 주문서를 만든다
             page.locator("#order .done").wait_for(state="visible", timeout=15000)
             return "--order 인증·주문서 생성까지 실행"
         timed("E 주문 화면", order_form)

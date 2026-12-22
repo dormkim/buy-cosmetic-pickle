@@ -425,10 +425,10 @@ def test_screen_has_profile_only_save_button():
 # ---------------------------------------------------------------- 판 · 문서
 
 def test_version_is_08_and_compat_keeps_shape(mod, monkeypatch):
-    assert mod.UA == "buy-cosmetic-pickle-miniapp/0.8.4"
+    assert mod.UA == "buy-cosmetic-pickle-miniapp/0.9.0"
     monkeypatch.setattr(mod, "list_tools", lambda: [])
     d = mod.app.test_client().get("/api/compat").get_json()
-    assert d["version"] == "0.8.4" and set(d["compat"]) >= {"ok", "problems"}
+    assert d["version"] == "0.9.0" and set(d["compat"]) >= {"ok", "problems"}
 
 
 def test_readme_agent_rules_for_field_names_and_contacts():
