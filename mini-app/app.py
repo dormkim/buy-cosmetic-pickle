@@ -20,7 +20,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.9.0"
+UA = "buy-cosmetic-pickle-miniapp/0.9.1"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 

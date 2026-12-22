@@ -23,7 +23,10 @@ def card(link):
 
 def test_file_carries_shop_addresses_in_the_exact_form_the_backend_sends():
     links = [u for u in KNOWN if "/o/" in u]
-    assert len(links) > 150 and len(set(links)) == len(links)
+    assert len(links) > 90 and len(set(links)) == len(links)
+    # 피클은 파일 위에서부터 서로 다른 주소 100개까지만 연다(12/22 links_limit_reached). 주문 확인 주소가 맨 앞이어야 한다.
+    every = re.findall(r'<a\b[^>]*?href="([^"]+)"', STATIC)
+    assert len(set(every)) <= 100 and every[0] == "https://buy-cosmetic.com/orders/find"
     spec = importlib.util.spec_from_file_location("bc_app_l", ROOT / "mini-app" / "app.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
