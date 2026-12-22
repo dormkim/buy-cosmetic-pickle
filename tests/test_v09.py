@@ -363,6 +363,21 @@ def test_saved_benefit_code_goes_with_the_second_order(visit):
     assert [a.get("benefit_code") for a in visit.shop.sent("request_email_verification") + visit.shop.sent("create_order")] == ["F6ZR7E5GKG"] * 4
 
 
+@pytest.mark.parametrize("result,line", [("issued", "20% 앤틀러 프로모션 쿠폰 1장이 생겼어요."), ("sold_out", "앤틀러 프로모션 쿠폰이 모두 나가"), ("brand_new", "")])
+def test_promotion_address_to_result_line(visit, result, line):
+    """받은 /welcome 주소를 붙여 넣고 주문까지: 결과 한 줄은 한 번만 보이고, 어떤 결과여도 주문서는 만들어진다."""
+    until = {"percent": 20, "available_until": "2027-01-21T14:59:00Z"}
+    visit.shop.verified = {"promotion": {"slug": "antler", "display_name": "앤틀러", "result": result, **(until if result == "issued" else {})},
+                           "coupons_issued": [{**until, "role": "x"}] if result == "issued" else []}
+    page = visit()
+    page.locator("#benefit summary").click()
+    page.locator("#benefit_top").fill("https://buy-cosmetic.com/welcome/antler/F6ZR7E5GKG/ 에서 골라 줘")
+    flow.first_order(page)
+    assert visit.shop.sent("create_order")[0]["benefit_code"] == "F6ZR7E5GKG"
+    text = page.locator("#order .done").inner_text()
+    assert ("이메일 인증 결과" in text) == bool(line) and line in text and text.count("쿠폰") == (0 if not line else 1 if result == "issued" else 2)
+
+
 def test_back_closes_one_layer_at_a_time_with_button_device_and_escape(visit):
     page = visit()
     detail, order = page.locator(".detail:visible"), page.locator("#order")
@@ -437,6 +452,8 @@ def test_category_and_sort_buttons(visit):
 def test_every_screen_fits_with_even_and_big_enough_buttons(visit, width, times):
     """모든 화면에서: 가로 넘침 0 · 같은 묶음 단추의 폭과 높이가 같음 · 누르는 것 44px 이상 · 고정 단추가 창 안에 있음."""
     seen, bad = [], {}
+    visit.shop.verified = {"promotion": {"slug": "x", "display_name": "가나다라마바사아자차" * 4, "result": "issued", "percent": 20, "available_until": "2027-01-21T14:59:00Z"},
+                           "coupons_issued": [{"percent": 20, "available_until": "2027-01-21T14:59:00Z", "role": "x"}]}  # 가장 긴 이름
 
     def open_app():
         page = visit(width=width, height=599)

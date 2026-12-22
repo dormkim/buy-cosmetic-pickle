@@ -816,10 +816,20 @@ document.addEventListener('click', function (e) {
   b.disabled = true;
   if (b.dataset.benefit === 'clear') benefitCall('api/benefit/clear', {}, '혜택 코드를 지웠어요.'); else saveBenefit();
 });
+// 프로모션 코드로 인증했을 때 바이코스메틱이 준 결과. 모르는 값이면 아무것도 그리지 않는다. 주문은 어떤 결과여도 그대로 이어진다.
+function promotionLine(p) {
+  if (!p || typeof p !== 'object' || typeof p.name !== 'string' || !p.name) return '';
+  if (p.result === 'issued') return Number.isFinite(p.percent) && isFinite(Date.parse(p.available_until))
+    ? '<p>' + p.percent + '% ' + esc(p.name) + ' 프로모션 쿠폰 1장이 생겼어요. ' + esc(kst(p.available_until)) + '까지 한 주문에 쓸 수 있어요.</p>' : '';
+  var none = '이번 인증으로는 쿠폰이 생기지 않았어요.';
+  var line = { sold_out: p.name + ' 프로모션 쿠폰이 모두 나가 ' + none, already_issued: '이 이메일은 이미 ' + p.name + ' 프로모션 쿠폰을 받았어요.',
+    ended: p.name + ' 프로모션이 끝나 쿠폰이 생기지 않았어요.', paused: none, not_started: none, code_expired: none };
+  return Object.prototype.hasOwnProperty.call(line, p.result) ? '<p>' + esc(line[p.result]) + '</p><p>요청한 내용을 적은 주문에는 10% 할인이 그대로 적용돼요.</p>' : '';
+}
 // 인증 결과에 바이코스메틱이 준 쿠폰 · 화면용 묶음이 있을 때만 그린다. 모르는 칸은 보지 않는다.
 function benefitResult(r) {
   if (!r || typeof r !== 'object') return '';
-  var out = (Array.isArray(r.coupons) ? r.coupons : []).filter(function (c) { return c && Number.isFinite(c.percent); }).map(function (c) {
+  var out = promotionLine(r.promotion) + (Array.isArray(r.coupons) ? r.coupons : []).filter(function (c) { return c && Number.isFinite(c.percent); }).map(function (c) {
     var until = isFinite(Date.parse(c.available_until)) ? kst(c.available_until) : '';
     return '<p>' + c.percent + '% 쿠폰이 생겼어요.' + (until ? ' ' + esc(until) + '까지 쓸 수 있어요.' : '') + '</p>';
   }).join('') + displayRows(r.display);

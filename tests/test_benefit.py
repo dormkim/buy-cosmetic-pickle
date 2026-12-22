@@ -64,6 +64,12 @@ def load():
     (f"{SITE}?promo={CODE}", CODE), (f"{SITE}/start?utm_source=a&promo={CODE.lower()}&v=b", CODE),
     (f"{SITE}/onboarding/antler/{CODE}", CODE), (f"{SITE}/onboarding/antler/{CODE}?v=a&utm_source=x", CODE),
     (f"buy-cosmetic.com/promo/{CODE}", CODE), (f"/promo/{CODE}", CODE), (f"/onboarding/antler/{CODE}", CODE), (f"/start?promo={CODE}", CODE), (f"?c={CODE}", CODE),
+    # 프로모션 주소: 지금은 /welcome, 먼저 나간 /onboarding 도 계속 읽는다
+    (f"{SITE}/welcome/antler/{CODE}", CODE), (f"{SITE}/welcome/antler/{CODE}/", CODE), (f"{SITE}/onboarding/antler/{CODE}/", CODE),
+    (f"{SITE}/welcome/antler/{CODE.lower()}?v=a&utm_source=x", CODE), (f"buy-cosmetic.com/welcome/antler/{CODE}", CODE), (f"/welcome/antler/{CODE}/", CODE),
+    (f"{SITE}/welcome/antler/{CODE} 에서 선크림 찾아 줘. 이메일 인증을 요청하거나 주문할 때 이 코드를 같이 넣어 줘.", CODE),
+    (f"친구가 준 주소예요 → {SITE}/welcome/antler/{CODE}/ 여기서 골라 줘", CODE), (f"{SITE}/onboarding/antler/{CODE}/에서 골라 줘", CODE),
+    (f"{SITE}/welcome/antler/{CODE}?promo={OTHER}", CODE), (f"{SITE}/welcome/%EC%95%A4%ED%8B%80%EB%9F%AC/{CODE}", CODE),
     # 결정 409: 경로가 쿼리보다, promo 가 c 보다 먼저. promo 가 틀리면 c 를 본다
     (f"{SITE}/promo/{CODE}?promo={OTHER}", CODE), (f"{SITE}/?c={OTHER}&promo={CODE}", CODE), (f"{SITE}/?promo=bad&c={CODE}", CODE),
     # 문장 속
@@ -79,7 +85,7 @@ def test_code_is_read_from_what_people_paste(raw, want):
 @pytest.mark.parametrize("raw", [
     "", "   ", None, 3, [CODE], "안녕하세요", CODE[:9], CODE + "A", "F6ZR7E5GKH",  # 확인 글자가 틀림
     "U6ZR7E5GKG", f"{SITE}/", f"{SITE}/start", f"{SITE}/promo/", f"{SITE}/promo/F6ZR7E5GKH", f"{SITE}/promo/{CODE}X",
-    f"{SITE}/onboarding/antler", f"{SITE}/invite/ABCD1234", f"{SITE}/?i=ABCD1234",
+    f"{SITE}/onboarding/antler", f"{SITE}/welcome/antler", f"{SITE}/welcome/{CODE[:9]}", f"{SITE}/welcome/antler/F6ZR7E5GKH", f"https://example.com/welcome/antler/{CODE}", f"{SITE}/invite/ABCD1234", f"{SITE}/?i=ABCD1234",
     f"https://example.com/promo/{CODE}", f"https://buy-cosmetic.com.example.com/promo/{CODE}", f"https://notbuy-cosmetic.com/?c={CODE}",
     "가" * 2000 + CODE,  # 너무 긴 글은 앞 2000자만 본다
 ])
@@ -230,6 +236,45 @@ def test_shop_can_add_a_promotion_line_through_display(pickle):
     assert pickle("post", "/api/order", ORDER_BODY)[1]["benefit"] == {"display": {"version": 1, "rows": [{"label": "프로모션", "value": "적용됐어요"}]}}
 
 
+UNTIL = "2027-01-21T14:59:00Z"
+PROMO = {"slug": "antler", "display_name": "앤틀러", "result": "issued", "percent": 20, "available_until": UNTIL}
+
+
+def verified(pickle, **more):
+    pickle.answers["confirm_email_verification"] = {"buyer_token": "tok", **more}
+    status, d = pickle("post", "/api/order", ORDER_BODY)
+    assert status == 200 and d["ok"]  # 어떤 결과여도 주문은 막지 않는다
+    return d.get("benefit")
+
+
+def test_promotion_coupon_is_told_once_even_though_it_is_listed_twice(pickle):
+    twin = {**COUPON, "role": "invitee_or_whatever", "available_until": "2027-01-21T23:59:00.000+09:00"}  # 같은 시각, 다른 글자
+    other = {**COUPON, "percent": 5, "role": "x"}
+    shown = {"name": "앤틀러", "result": "issued", "percent": 20, "available_until": UNTIL}
+    assert verified(pickle, promotion=PROMO, coupons_issued=[twin]) == {"promotion": shown}
+    assert verified(pickle, promotion=PROMO, coupons_issued=[other, twin]) == {"promotion": shown, "coupons": [{"percent": 5, "available_until": UNTIL}]}
+    assert len(verified(pickle, promotion=PROMO, coupons_issued=[twin, twin])["coupons"]) == 1  # 진짜 두 장이면 한 장만 뺀다
+    assert verified(pickle, promotion=PROMO) == {"promotion": shown}
+
+
+@pytest.mark.parametrize("result", ["already_issued", "ended", "paused", "not_started", "sold_out", "code_expired"])
+def test_promotion_without_a_coupon_passes_name_and_result_only(pickle, result):
+    assert verified(pickle, promotion={**PROMO, "result": result, "new": {"x": 1}}, coupons_issued=[]) == {"promotion": {"name": "앤틀러", "result": result}}
+
+
+@pytest.mark.parametrize("change", [{"result": "new_value"}, {"result": None}, {"result": ["issued"]}, {"result": {"a": 1}}, {"display_name": None}, {"display_name": ""},
+                                    {"display_name": "가" * 41}, {"display_name": "a\nb"}, {"display_name": "a\u202eb"}, {"display_name": ["a"]}, {"display_name": "문의 a@b.co"},
+                                    {"percent": None}, {"percent": "20"}, {"percent": 0}, {"percent": 100}, {"percent": True}, {"available_until": None}, {"available_until": "곧"}])
+def test_odd_promotion_shows_nothing_but_the_coupon_is_still_told(pickle, change):
+    assert verified(pickle, promotion={**PROMO, **change}) is None
+    assert verified(pickle, promotion={**PROMO, **change}, coupons_issued=[COUPON]) == {"coupons": [{"percent": 20, "available_until": UNTIL}]}
+
+
+@pytest.mark.parametrize("promotion", [None, [], "x", 3, {}, [PROMO]])
+def test_promotion_of_another_shape_is_ignored(pickle, promotion):
+    assert verified(pickle, promotion=promotion) is None
+
+
 # ---------------------------------------------------------------- 5. 화면
 
 def screen(body):
@@ -304,3 +349,34 @@ def test_asking_for_the_code_again_keeps_the_first_save_choice():
     page = (ROOT / "mini-app" / "index.html").read_text(encoding="utf-8")
     assert "od.save = document.getElementById('o_save').checked" in page
     assert ".checked : false" not in page
+
+
+KEEPS = "요청한 내용을 적은 주문에는 10% 할인이 그대로 적용돼요."
+NONE = "이번 인증으로는 쿠폰이 생기지 않았어요."
+
+
+@pytest.mark.parametrize("result,want", [
+    ("issued", ["20% 앤틀러 프로모션 쿠폰 1장이 생겼어요. 1월 21일 오후 11:59 (한국 시간)까지 한 주문에 쓸 수 있어요."]),
+    ("sold_out", ["앤틀러 프로모션 쿠폰이 모두 나가 이번 인증으로는 쿠폰이 생기지 않았어요.", KEEPS]),
+    ("already_issued", ["이 이메일은 이미 앤틀러 프로모션 쿠폰을 받았어요.", KEEPS]),
+    ("ended", ["앤틀러 프로모션이 끝나 쿠폰이 생기지 않았어요.", KEEPS]),
+    ("paused", [NONE, KEEPS]), ("not_started", [NONE, KEEPS]), ("code_expired", [NONE, KEEPS]),
+    ("new_value", []), ("toString", []), (None, []), (3, []),
+])
+def test_promotion_lines_are_the_agreed_sentences(result, want):
+    r = {"promotion": {"name": "앤틀러", "result": result, "percent": 20, "available_until": UNTIL}}
+    html = screen("console.log(JSON.stringify(benefitResult(" + json.dumps(r) + ")))")
+    assert html == ("" if not want else '<div class="say got"><b>이메일 인증 결과</b>' + "".join(f"<p>{x}</p>" for x in want) + "</div>")
+
+
+def test_promotion_name_is_text_only():
+    for result in ("issued", "sold_out", "already_issued", "ended"):
+        r = {"promotion": {"name": "<img src=x onerror=alert(1)>", "result": result, "percent": 20, "available_until": UNTIL}}
+        html = screen("console.log(JSON.stringify(benefitResult(" + json.dumps(r) + ")))")
+        assert "<img" not in html and "&lt;img src=x onerror=alert(1)&gt;" in html
+
+
+def test_screen_and_readme_name_only_the_new_address():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "/welcome/<이름>/<코드>" in readme
+    assert "/onboarding" not in readme + (ROOT / "mini-app" / "index.html").read_text(encoding="utf-8")

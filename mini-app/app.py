@@ -6,6 +6,7 @@ v2(0.4)부터 주문서까지 만든다: 이메일 인증 코드 → create_orde
 표준 라이브러리와 Flask 만 쓴다.
 """
 
+import datetime
 import json
 import os
 import re
@@ -602,7 +603,8 @@ BENEFIT_HELP = "혜택 코드를 찾지 못했어요. 영문 · 숫자 10자 코
 _TEN = r"(?<![0-9A-Za-z])([0-9A-Za-z]{10})(?![0-9A-Za-z])"
 BENEFIT_ADDRESS = re.compile(r"(?:https?://)?((?:[0-9A-Za-z-]+\.)+[A-Za-z]{2,}(?::\d+)?)?([/?][^\s\"'<>]*)")
 # 경로의 코드가 쿼리보다, promo 가 옛 이름 c 보다 먼저다(회사 결정 409).
-BENEFIT_PLACES = [re.compile(p) for p in (r"^/promo/" + _TEN, r"^/onboarding/[^/?#]+/" + _TEN,
+BENEFIT_PLACES = [re.compile(p) for p in (r"^/promo/" + _TEN, r"^/(?:welcome|onboarding)/[^/?#]+/" + _TEN,  # onboarding 은 먼저 나간 옛 주소
+                                         
                                           r"^[^#]*[?&]promo=" + _TEN, r"^[^#]*[?&]c=" + _TEN)]
 
 
@@ -656,14 +658,48 @@ def with_benefit(args, code):
     return {**args, "benefit_code": code} if benefit_shape(code) else args
 
 
+PROMOTION_RESULTS = ("issued", "already_issued", "ended", "paused", "not_started", "sold_out", "code_expired")
+PROMOTION_NAME_MAX = 40
+
+
+def moment(v):
+    """시각 글자를 견줄 수 있는 값으로. 읽지 못하면 None."""
+    try:
+        d = datetime.datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except (AttributeError, ValueError):
+        return None
+    return d.timestamp() if d.tzinfo else None
+
+
+def promotion_result(p):
+    """인증 응답의 promotion 에서 화면에 쓸 값만. 모르는 result 나 꼴이 다른 값이면 None(아무것도 보이지 않음)."""
+    p = _obj(p)
+    name, result = safe_text(p.get("display_name"), PROMOTION_NAME_MAX), p.get("result")
+    if not name or not name.isprintable() or not isinstance(result, str) or result not in PROMOTION_RESULTS:
+        return None
+    if result != "issued":
+        return {"name": name, "result": result}
+    percent = num(p.get("percent"))
+    if percent is None or not 1 <= percent <= 99 or moment(p.get("available_until")) is None:
+        return None
+    return {"name": name, "result": result, "percent": percent, "available_until": text(p["available_until"], 40)}
+
+
 def benefit_result(got):
-    """인증 결과에서 화면에 보여 줄 것만 고른다: 발급된 쿠폰(coupons_issued)의 율 · 기한과 화면용 묶음(display).
+    """인증 결과에서 화면에 보여 줄 것만 고른다: 프로모션 결과(promotion), 발급된 쿠폰(coupons_issued)의 율 · 기한, 화면용 묶음(display).
     아는 칸이 없거나 꼴이 다르면 None(화면은 아무것도 그리지 않는다)."""
     got, out = _obj(got), {}
     rows = got.get("coupons_issued")
-    coupons = []
+    coupons, promotion = [], promotion_result(got.get("promotion"))
+    if promotion:
+        out["promotion"] = promotion
+    twin = promotion if promotion and promotion["result"] == "issued" else None
     for row in rows if isinstance(rows, list) else []:
         percent = num(_obj(row).get("percent"))
+        # 프로모션으로 받은 쿠폰은 coupons_issued 에도 실린다. 율과 기한이 같은 한 장은 프로모션 줄이 이미 알렸으니 뺀다.
+        if twin and percent == twin["percent"] and moment(_obj(row).get("available_until")) == moment(twin["available_until"]):
+            twin = None
+            continue
         if percent is not None and 1 <= percent <= 99:
             coupons.append({"percent": percent, "available_until": text(row.get("available_until"), 40)})
     if coupons:

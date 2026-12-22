@@ -45,7 +45,7 @@ class Shop:
 
     def __init__(self, live=None):
         self.live, self.calls, self.offers, self.tokens = live, [], [dict(o) for o in OFFERS], 0
-        self.has_next = False
+        self.has_next, self.verified = False, {}  # verified: 인증 확인 응답에 더 실을 값(프로모션 · 쿠폰)
         self.lose_next = False  # 참이면 다음 주문은 만들어지지만 답이 오다 끊긴다
         self.error = RuntimeError  # serve() 가 app.py 의 McpError 로 바꿔 끼운다
 
@@ -64,7 +64,7 @@ class Shop:
             if args["code"] != CODE:
                 raise self.error("verification_code_invalid", "틀린 코드", {})
             self.tokens += 1
-            return {"buyer_token": f"secret-token-{self.tokens}"}
+            return {"buyer_token": f"secret-token-{self.tokens}", **self.verified}
         assert name == "create_order"
         if self.lose_next:
             self.lose_next = False
