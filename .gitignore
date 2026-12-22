@@ -6,3 +6,5 @@ picks.json
 profile.json
 scenarios.json
 .e2e-out/
+names.json
+*.tmp

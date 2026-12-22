@@ -18,7 +18,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.8"
+UA = "buy-cosmetic-pickle-miniapp/0.8.1"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
@@ -115,8 +115,8 @@ def text(v, max_len=200):
     return v[:max_len] if isinstance(v, str) else None
 
 
-# 몰이 준 상품 이름. 피클(모델)이 읽는 /api/last 에는 화면이 보낸 이름이 아니라 이것만 싣는다.
-NAMES = {}  # offer_id -> 이름
+# 몰이 준 상품 이름(offer_id -> 이름). 피클(모델)이 읽는 /api/last 에는 화면이 보낸 이름이 아니라 이것만 싣는다.
+# 피클은 요청마다 백엔드를 새로 띄우므로 메모리가 아니라 파일에 둔다.
 NAMES_MAX = 500
 
 
@@ -128,12 +128,25 @@ def plain_name(v):
     return " ".join(v.split())[:80]
 
 
-def know_name(oid, name):
-    if isinstance(oid, str) and plain_name(name):
-        NAMES.pop(oid, None)
-        NAMES[oid] = plain_name(name)
-        while len(NAMES) > NAMES_MAX:
-            NAMES.pop(next(iter(NAMES)))
+def load_names():
+    try:
+        d = json.load(open(NAMES_FILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def know_names(items):
+    """이번 응답에 나온 상품 이름을 기억한다(최근 것부터 NAMES_MAX 개). 저장하지 못해도 검색은 그대로 보여 준다."""
+    new = {i["offer_id"]: plain_name(i["name"]) for i in items if i.get("offer_id") and plain_name(i.get("name"))}
+    if not new:
+        return
+    names = {k: v for k, v in load_names().items() if k not in new}
+    names.update(new)
+    try:
+        write_private(NAMES_FILE, dict(list(names.items())[-NAMES_MAX:]))
+    except OSError:
+        pass
 
 
 DISPLAY_VERSION, DISPLAY_MAX_ROWS, DISPLAY_LABEL_MAX, DISPLAY_VALUE_MAX = 1, 8, 20, 60
@@ -233,7 +246,6 @@ def slim(o):
         sources.append({k: v for k, v in got if v is not None})
     if sources:
         item["source_prices"] = sources
-    know_name(item["offer_id"], item["name"])
     shown = display(o.get("display"))
     if shown:
         item["display"] = shown
@@ -268,8 +280,9 @@ def search():
         data = call_tool("search_offers", args)
     except (urllib.error.URLError, RuntimeError, ValueError, KeyError) as e:
         return jsonify(ok=False, detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), 502
-    return jsonify(ok=True, query_match=data.get("query_match"), ui=ui_text(data),
-                   offers=[slim(o) for o in data.get("offers", []) if isinstance(o, dict)])
+    offers = [slim(o) for o in data.get("offers", []) if isinstance(o, dict)]
+    know_names(offers)
+    return jsonify(ok=True, query_match=data.get("query_match"), ui=ui_text(data), offers=offers)
 
 
 @app.get("/api/offer")
@@ -281,7 +294,9 @@ def offer():
         data = call_tool("get_offer", {"offer_id": oid})
     except (urllib.error.URLError, RuntimeError, ValueError, KeyError) as e:
         return jsonify(ok=False, detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), 502
-    return jsonify(ok=True, offer=slim(data.get("offer") or data))
+    item = slim(data.get("offer") or data)
+    know_names([item])
+    return jsonify(ok=True, offer=item)
 
 
 IMG_PREFIX = SITE + "/img/"
@@ -318,7 +333,9 @@ def img():
     return data, 200, {"Content-Type": ctype, "Cache-Control": "public, max-age=3600"}
 
 
-DATA_DIR = os.environ.get("MINIAPP_DATA_DIR", app.root_path)
+# 피클은 저장해도 되는 폴더를 DATA_DIR 로 알려 준다(12/22 실제 피클에서 확인). 코드 폴더에 쓰면 다음 요청 때 사라진다.
+DATA_DIR = os.environ.get("MINIAPP_DATA_DIR") or os.environ.get("DATA_DIR") or app.root_path
+NAMES_FILE = os.path.join(DATA_DIR, "names.json")
 PICKS = os.path.join(DATA_DIR, "picks.json")
 
 
@@ -329,7 +346,7 @@ def pick():
     oid = str(d.get("offer_id", ""))
     if not OFFER_ID.match(oid):
         return jsonify(ok=False), 400
-    item = {"offer_id": oid, "name": NAMES.get(oid, ""),
+    item = {"offer_id": oid, "name": load_names().get(oid, ""),
             "link": f"{SITE}/o/{oid}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle"}
     try:
         old = json.load(open(PICKS, encoding="utf-8"))
@@ -475,10 +492,15 @@ def load_profile():
 
 def write_private(path, data):
     """나만 읽는 파일(600)로 쓴다. 이미 있던 파일의 권한도 600으로 맞춘다."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
+    tmp = f"{path}.{uuid.uuid4().hex}.tmp"  # 다 쓴 뒤 바꿔 끼운다(동시에 읽는 요청이 반쪽 파일을 보지 않게)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def save_profile(p):
@@ -600,6 +622,6 @@ def order():
            "payment_due_at": o.get("payment_due_at"), "payment_url": pay,
            "summary": (o.get("buyer_summary") or {}).get("text"), "idempotency_key": args["idempotency_key"]}
     if out["payment_url"]:
-        remember({"offer_id": oid, "name": NAMES.get(oid, ""), "kind": "payment",
+        remember({"offer_id": oid, "name": load_names().get(oid, ""), "kind": "payment",
                   "order_no": out["order_no"], "link": out["payment_url"]})
     return jsonify(ok=True, order=out)
