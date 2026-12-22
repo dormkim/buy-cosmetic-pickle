@@ -25,24 +25,6 @@
   }
  },
  {
-  "name": "extend_view_hold",
-  "inputSchema": {
-   "properties": {
-    "view_id": {}
-   },
-   "required": [
-    "view_id"
-   ]
-  }
- },
- {
-  "name": "issue_buyer_credential",
-  "inputSchema": {
-   "properties": {},
-   "required": []
-  }
- },
- {
   "name": "request_email_verification",
   "inputSchema": {
    "properties": {
@@ -65,17 +47,6 @@
    "required": [
     "email",
     "code"
-   ]
-  }
- },
- {
-  "name": "revoke_buyer_credential",
-  "inputSchema": {
-   "properties": {
-    "buyer_token": {}
-   },
-   "required": [
-    "buyer_token"
    ]
   }
  },
@@ -111,129 +82,6 @@
     "email",
     "address1",
     "items"
-   ]
-  }
- },
- {
-  "name": "pay_order",
-  "inputSchema": {
-   "properties": {
-    "order_id": {},
-    "idempotency_key": {},
-    "buyer_token": {},
-    "card_number": {},
-    "card_exp": {},
-    "birth6": {},
-    "card_pw2": {}
-   },
-   "required": [
-    "order_id",
-    "idempotency_key",
-    "buyer_token",
-    "card_number",
-    "card_exp",
-    "birth6",
-    "card_pw2"
-   ]
-  }
- },
- {
-  "name": "get_payment_url",
-  "inputSchema": {
-   "properties": {
-    "order_id": {},
-    "buyer_token": {}
-   },
-   "required": [
-    "order_id",
-    "buyer_token"
-   ]
-  }
- },
- {
-  "name": "extend_payment_due",
-  "inputSchema": {
-   "properties": {
-    "order_id": {},
-    "buyer_token": {}
-   },
-   "required": [
-    "order_id",
-    "buyer_token"
-   ]
-  }
- },
- {
-  "name": "get_order",
-  "inputSchema": {
-   "properties": {
-    "order_id": {},
-    "buyer_token": {}
-   },
-   "required": [
-    "order_id",
-    "buyer_token"
-   ]
-  }
- },
- {
-  "name": "list_orders",
-  "inputSchema": {
-   "properties": {
-    "buyer_token": {}
-   },
-   "required": [
-    "buyer_token"
-   ]
-  }
- },
- {
-  "name": "get_customer",
-  "inputSchema": {
-   "properties": {
-    "offer_ids": {},
-    "buyer_token": {}
-   },
-   "required": [
-    "buyer_token"
-   ]
-  }
- },
- {
-  "name": "cancel_order",
-  "inputSchema": {
-   "properties": {
-    "order_id": {},
-    "idempotency_key": {},
-    "buyer_token": {}
-   },
-   "required": [
-    "order_id",
-    "idempotency_key",
-    "buyer_token"
-   ]
-  }
- },
- {
-  "name": "request_order_access",
-  "inputSchema": {
-   "properties": {
-    "email": {}
-   },
-   "required": [
-    "email"
-   ]
-  }
- },
- {
-  "name": "submit_product_request",
-  "inputSchema": {
-   "properties": {
-    "text": {},
-    "request_id": {}
-   },
-   "required": [
-    "text"
    ]
   }
  }

@@ -114,12 +114,6 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
     context = browser.new_context(user_agent=user_agent, viewport={"width": 390, "height": 844},
                                   has_touch=True, is_mobile=True, color_scheme=color_scheme)
     page = context.new_page()
-    page.add_init_script("""const openWindow = window.open.bind(window);
-        window.open = (url, ...args) => {
-            const target = new URL(url, location.href);
-            target.searchParams.set('utm_source', 'pickle-e2e');
-            return openWindow(target.href, ...args);
-        };""")
     page_errors: list[str] = []
     page.on("console", lambda message: page_errors.append(message.text) if message.type == "error" else None)
     page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -173,14 +167,15 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
         timed("C 상품 선택", choose)
 
         def links() -> str:
+            # 0.7: 피클은 사람이 누른 진짜 <a href="https://…"> 만 넘긴다. 누르면 화면을 떠나므로 모양만 본다.
             page.locator("#order").locator("button", has_text="닫기").click()
-            page.locator("#list .go").first.click()
-            page.locator("#list .open").first.wait_for(state="visible")
-            buttons = page.locator("#list .open").first.get_by_role("button")
-            if buttons.count() != 2:
-                raise AssertionError("링크 대비책 버튼이 없어요")
-            buttons.nth(0).click()
-            return "주소 복사·이 화면에서 열기 버튼 확인"
+            link = page.locator("#list a.go").first
+            href = link.get_attribute("href") or ""
+            if not href.startswith("https://buy-cosmetic.com/") or link.get_attribute("target"):
+                raise AssertionError(f"상품 링크가 진짜 https 링크가 아니에요: {href[:80]}")
+            if not text_contains(page, href) or not text_contains(page, "안 열리면 피클 채팅에"):
+                raise AssertionError("링크 주소 글자나 안내 한 줄이 보이지 않아요")
+            return "진짜 링크 · 주소 글자 · 안내 한 줄 확인"
         timed("D 링크 대비책", links)
 
         def order_form() -> str:

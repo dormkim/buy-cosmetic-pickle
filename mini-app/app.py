@@ -2,7 +2,7 @@
 
 화면이 /api/search · /api/offer 를 부르면 buy-cosmetic.com 공개 MCP(search_offers · get_offer)를 대신 불러 결과를 줄여서 돌려준다.
 v2(0.4)부터 주문서까지 만든다: 이메일 인증 코드 → create_order → 결제 화면 주소. 결제(pay_order)는 부르지 않고, 카드 값은 받지 않는다.
-받는 분 정보(profile.json)는 이 컴퓨터에만 저장하고, 구매자 토큰은 메모리에만 둔다(최대 20분).
+받는 분 정보(profile.json)는 내 피클 컴퓨터에만 저장하고, 구매자 토큰은 메모리에만 둔다(최대 20분).
 표준 라이브러리와 Flask 만 쓴다.
 """
 
@@ -18,7 +18,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.6"
+UA = "buy-cosmetic-pickle-miniapp/0.7"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
@@ -71,34 +71,172 @@ def call_tool(name, arguments):
     return data
 
 
+# ---------------------------------------------------------------- 몰 값 넘기기: 허용 목록 + 화면용 묶음(display)
+# 몰 상품 응답은 정한 칸만, 정한 꼴(글자 · 수)로만 넘긴다(slim). 정하지 않은 칸은 이름이 무엇이든 넘기지 않는다.
+# 재설치 없이 새 표시 값을 받는 통로는 몰 응답의 display 묶음 하나뿐이다(몰 표시 규격 v1 자리, display()).
+# 몰이 바꿔 주는 글자(display · 화면 문구)는 safe_text() 값 검사를 통과해야 한다.
+UNSAFE_TEXT = [re.compile(p, re.I) for p in (
+    r"[^@\s]+@[^@\s]+\.[a-z]{2,}",                                     # 메일
+    r"\d{9,}",                                                          # 숫자 9자 이상 연속(전화 · 계좌 · 내부 번호)
+    r"(?<!\d)(?:\+?82[-.\s]?0?|0)\d{1,2}[-.\s)]\d{3,4}[-.\s]\d{4}(?!\d)",  # 전화번호 하이픈 · 점 · 칸 꼴(010-1234-5678, 02-123-4567, +82 10-…)
+    r"(?<!\d)(?:\d[-\s]?){12,18}\d(?!\d)",                              # 카드 번호 꼴(숫자 13~19자)
+    r"eyJ[\w-]+\.[\w-]+\.",                                             # JWT(어디에 있든, 앞뒤 공백 무시)
+    r"\bbearer\b",                                                      # Authorization: Bearer …
+    r"\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|github_pat)_\w",                # 키 접두(sk_live_ · pk_test_ · ghp_ …)
+    r"\bxox[abprs]-|\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{20,}",            # 슬랙 · AWS · 구글 키 꼴
+    r"[?&;#][\w.-]*(?:token|key|sig|signature|session)[\w.-]*=",       # 주소 쿼리의 토큰 · 키 · 서명 · 세션
+)]
+
+
+def unsafe_text(s):
+    """이 글자에 개인정보 · 비밀 값 꼴이 들었나."""
+    return any(p.search(s) for p in UNSAFE_TEXT)
+
+
+def safe_text(v, max_len):
+    """앞뒤 공백을 뺀 글자가 비지 않고 max_len 이하이며 값 검사를 통과하면 그 글자, 아니면 None."""
+    if not isinstance(v, str):
+        return None
+    v = v.strip()
+    if not v or len(v) > max_len or unsafe_text(v):
+        return None
+    return v
+
+
+def num(v):
+    """수(참 · 거짓 말고, 유한한 수)만. 아니면 None."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+        return None
+    return v
+
+
+def text(v, max_len=200):
+    """몰 상품 목록 글자(이름 · 브랜드 · 시각)는 글자일 때만, 길이만 자른다."""
+    return v[:max_len] if isinstance(v, str) else None
+
+
+# 몰이 준 상품 이름. 피클(모델)이 읽는 /api/last 에는 화면이 보낸 이름이 아니라 이것만 싣는다.
+NAMES = {}  # offer_id -> 이름
+NAMES_MAX = 500
+
+
+def plain_name(v):
+    """이름에서 줄바꿈 · 제어 문자 · 보이지 않는 글자를 빼고 80자로 자른다."""
+    if not isinstance(v, str):
+        return ""
+    v = "".join(" " if c.isspace() else c for c in v if c.isspace() or c.isprintable())
+    return " ".join(v.split())[:80]
+
+
+def know_name(oid, name):
+    if isinstance(oid, str) and plain_name(name):
+        NAMES.pop(oid, None)
+        NAMES[oid] = plain_name(name)
+        while len(NAMES) > NAMES_MAX:
+            NAMES.pop(next(iter(NAMES)))
+
+
+DISPLAY_VERSION, DISPLAY_MAX_ROWS, DISPLAY_LABEL_MAX, DISPLAY_VALUE_MAX = 1, 8, 20, 60
+# 화면용 묶음에는 링크 · 그림 · html 을 받지 않는다.
+DISPLAY_NO = re.compile(r"[<>]|://|\bwww\.|\b(?:javascript|data|vbscript|file):", re.I)
+
+
+def display(d):
+    """몰 표시 규격 v1: {"version": 1, "rows": [{"label", "value", "emphasis"?}]} 꼴만, 최대 8줄. 꼴에 맞지 않는 칸 · 줄은 버린다."""
+    if not isinstance(d, dict) or num(d.get("version")) != DISPLAY_VERSION or not isinstance(d.get("rows"), list):
+        return None
+    rows = []
+    for r in d["rows"]:
+        if not isinstance(r, dict):
+            continue
+        label = safe_text(r.get("label"), DISPLAY_LABEL_MAX)
+        value = r.get("value")
+        if num(value) is not None:
+            value = None if unsafe_text(str(value)) else value
+        else:
+            value = safe_text(value, DISPLAY_VALUE_MAX)
+        if label is None or value is None or DISPLAY_NO.search(label) or DISPLAY_NO.search(str(value)):
+            continue
+        row = {"label": label, "value": value}
+        if isinstance(r.get("emphasis"), bool):
+            row["emphasis"] = r["emphasis"]
+        rows.append(row)
+        if len(rows) == DISPLAY_MAX_ROWS:
+            break
+    return {"version": DISPLAY_VERSION, "rows": rows} if rows else None
+
+
+# 화면 문구 중 몰이 바꿔 줄 수 있는 것. 몰 응답(검색 결과 맨 위 칸, 또는 tools/list 의 search_offers 도구 _meta)에
+# 이 이름의 값이 있으면 화면이 그걸 쓰고, 없으면 index.html 의 기본 문구를 쓴다. 몰 쪽 이름은 아직 정해지지 않아 여기 한 곳에만 둔다.
+UI_TEXT_KEYS = {"search_examples": "miniapp_search_examples",  # 낱말 목록(최대 5개, 각 20자)
+                "notice": "miniapp_notice"}  # 안내 한 줄(120자)
+
+
+def ui_text(src):
+    """몰 응답에서 화면 문구를 고른다. 꼴이 맞지 않으면 그 칸은 비워 화면 기본값을 쓰게 한다."""
+    out = {}
+    if not isinstance(src, dict):
+        return out
+    words = src.get(UI_TEXT_KEYS["search_examples"])
+    if isinstance(words, list):
+        words = [w for w in (safe_text(w, 20) for w in words) if w][:5]
+        if words:
+            out["search_examples"] = words
+    notice = safe_text(src.get(UI_TEXT_KEYS["notice"]), 120)
+    if notice:
+        out["notice"] = notice
+    return out
+
+
+SOURCES = ("oliveyoung", "coupang")  # 판매처 가격 비교에 쓰는 판매처. 판매처 주소는 넘기지 않는다(경쟁 판매처로 링크하지 않음).
+
+
+def _obj(v):
+    return v if isinstance(v, dict) else {}
+
+
 def slim(o):
-    tiers = (o.get("discount") or {}).get("tiers") or []
-    std = next((t for t in tiers if t.get("tier") == "standard"), None)
+    """몰 상품 응답에서 정한 칸만, 정한 꼴(글자 · 수)로 고른다. 정하지 않은 칸은 이름 · 깊이와 상관없이 넘기지 않는다."""
+    tiers = _obj(o.get("discount")).get("tiers")
+    std = next((t for t in tiers if isinstance(t, dict) and t.get("tier") == "standard"), {}) if isinstance(tiers, list) else {}
+    available = o.get("available")
     item = {
-        "offer_id": o.get("offer_id"),
-        "name": o.get("name"),
-        "brand": o.get("brand"),
-        "image": (o.get("image") or {}).get("url"),
-        "available": o.get("available"),
-        "price": (o.get("prices") or {}).get("list"),
-        "discount_percent": std and std.get("percent"),
-        "discount_price": std and std.get("unit_price_minor"),
-        "checked_at": o.get("price_checked_at"),
+        "offer_id": text(o.get("offer_id"), 128),
+        "name": text(o.get("name")),
+        "brand": text(o.get("brand")),
+        "image": text(_obj(o.get("image")).get("url"), 2048),
+        "available": available if isinstance(available, bool) else None,
+        "price": num(_obj(o.get("prices")).get("list")),
+        "discount_percent": num(std.get("percent")),
+        "discount_price": num(std.get("unit_price_minor")),
+        "checked_at": text(o.get("price_checked_at"), 40),
         "link": f"{SITE}/o/{o.get('offer_id')}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle",
     }
-
-    for field, keys in (("ranks", ("oliveyoung", "coupang")), ("rating", ("score", "count")),
-                        ("volume", ("total", "unit")), ("unit_price", ("per", "discounted_minor"))):
-        value = o.get(field)
-        if isinstance(value, dict):
-            item[field] = {k: value[k] for k in keys if value.get(k) is not None}
-        elif field == "volume" and isinstance(value, str):
-            item[field] = value
-    sources = [dict((k, row[k]) for k in ("source", "price_minor", "checked_at") if k in row)
-               for row in o.get("source_prices") or [] if isinstance(row, dict) and row.get("source") in ("oliveyoung", "coupang")
-               and row.get("available") is not False]
+    if isinstance(o.get("ranks"), dict):
+        item["ranks"] = {k: o["ranks"][k] for k in SOURCES if num(o["ranks"].get(k)) is not None}
+    if isinstance(o.get("rating"), dict):
+        item["rating"] = {k: o["rating"][k] for k in ("score", "count") if num(o["rating"].get(k)) is not None}
+    volume = o.get("volume")
+    if isinstance(volume, dict):
+        got = (("total", num(volume.get("total"))), ("unit", safe_text(volume.get("unit"), 10)))
+        item["volume"] = {k: v for k, v in got if v is not None}
+    elif safe_text(volume, 30):
+        item["volume"] = safe_text(volume, 30)
+    if isinstance(o.get("unit_price"), dict):
+        got = (("per", safe_text(o["unit_price"].get("per"), 20)), ("discounted_minor", num(o["unit_price"].get("discounted_minor"))))
+        item["unit_price"] = {k: v for k, v in got if v is not None}
+    sources = []
+    for row in o.get("source_prices") if isinstance(o.get("source_prices"), list) else []:
+        if not isinstance(row, dict) or row.get("source") not in SOURCES or row.get("available") is False:
+            continue
+        got = (("source", row["source"]), ("price_minor", num(row.get("price_minor"))), ("checked_at", text(row.get("checked_at"), 40)))
+        sources.append({k: v for k, v in got if v is not None})
     if sources:
         item["source_prices"] = sources
+    know_name(item["offer_id"], item["name"])
+    shown = display(o.get("display"))
+    if shown:
+        item["display"] = shown
     return item
 
 
@@ -108,11 +246,11 @@ def search_options():
         for tool in rpc("tools/list", {}).get("tools", []):
             if tool.get("name") == "search_offers":
                 lists = tool["inputSchema"]["properties"].get("list", {})
-                return jsonify(coupang="coupang" in lists.get("enum", []))
+                return jsonify(coupang="coupang" in lists.get("enum", []), ui=ui_text(tool.get("_meta")))
     except (OSError, ValueError, KeyError, RuntimeError):
         # 도구 계약을 확인하지 못하면 선택 기능인 쿠팡 순위를 숨긴다.
         pass
-    return jsonify(coupang=False)
+    return jsonify(coupang=False, ui={})
 
 
 @app.get("/")
@@ -132,8 +270,8 @@ def search():
         data = call_tool("search_offers", args)
     except (urllib.error.URLError, RuntimeError, ValueError, KeyError) as e:
         return jsonify(ok=False, detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), 502
-    return jsonify(ok=True, query_match=data.get("query_match"),
-                   offers=[slim(o) for o in data.get("offers", [])])
+    return jsonify(ok=True, query_match=data.get("query_match"), ui=ui_text(data),
+                   offers=[slim(o) for o in data.get("offers", []) if isinstance(o, dict)])
 
 
 @app.get("/api/offer")
@@ -150,6 +288,17 @@ def offer():
 
 IMG_PREFIX = SITE + "/img/"
 IMG_MAX = 300 * 1024
+# 사진 꼴만 넘긴다(SVG 는 글자 · 스크립트를 품을 수 있어 뺀다).
+IMG_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """이미지 주소가 다른 곳으로 넘기면 따라가지 않는다(받는 곳은 몰 이미지 주소 하나)."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+NO_REDIRECT = urllib.request.build_opener(_NoRedirect)
 
 
 @app.get("/api/img")
@@ -160,12 +309,13 @@ def img():
         return jsonify(ok=False, error="이미지 주소가 아니에요"), 400
     try:
         req = urllib.request.Request(u, headers={"User-Agent": ua()})
-        with urllib.request.urlopen(req, timeout=10) as r:
+        with NO_REDIRECT.open(req, timeout=10) as r:
             ctype = r.headers.get("Content-Type", "")
             data = r.read(IMG_MAX + 1)
     except (urllib.error.URLError, TimeoutError):
         return jsonify(ok=False, error="이미지를 받지 못했어요"), 502
-    if not ctype.startswith("image/") or len(data) > IMG_MAX:
+    ctype = ctype.split(";")[0].strip().lower()
+    if ctype not in IMG_TYPES or len(data) > IMG_MAX:
         return jsonify(ok=False, error="이미지가 아니거나 너무 커요"), 502
     return data, 200, {"Content-Type": ctype, "Cache-Control": "public, max-age=3600"}
 
@@ -181,13 +331,13 @@ def pick():
     oid = str(d.get("offer_id", ""))
     if not OFFER_ID.match(oid):
         return jsonify(ok=False), 400
-    item = {"offer_id": oid, "name": str(d.get("name", ""))[:200],
+    item = {"offer_id": oid, "name": NAMES.get(oid, ""),
             "link": f"{SITE}/o/{oid}?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle"}
     try:
         old = json.load(open(PICKS, encoding="utf-8"))
     except (OSError, ValueError):
         old = []
-    json.dump(([item] + [x for x in old if x.get("offer_id") != oid])[:5], open(PICKS, "w", encoding="utf-8"), ensure_ascii=False)
+    write_private(PICKS, ([item] + [x for x in old if x.get("offer_id") != oid])[:5])
     return jsonify(ok=True)
 
 
@@ -227,6 +377,9 @@ def list_tools():
     return json.loads(raw)["result"]["tools"]
 
 
+ARG_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}")
+
+
 def check_contract(tools, contract=None):
     """tools/list 결과와 이 판의 계약을 맞대어 어긋난 점 목록을 돌려준다(빈 목록이면 맞음)."""
     contract = CONTRACT if contract is None else contract
@@ -237,12 +390,13 @@ def check_contract(tools, contract=None):
             problems.append(f"{name}: 도구 없음")
             continue
         props = set((by[name].get("properties") or {}).keys())
-        required = set(by[name].get("required") or [])
+        required = {str(a) for a in by[name].get("required") or []}
         for a in sent:
             if a not in props:
                 problems.append(f"{name}: 보내는 인자 {a} 없어짐")
         for a in sorted(required - set(sent)):
-            problems.append(f"{name}: 새 필수 인자 {a}")
+            # 몰이 준 글자라 이름 꼴일 때만 싣는다(피클이 이 응답을 읽는다).
+            problems.append(f"{name}: 새 필수 인자 {a if ARG_NAME.fullmatch(str(a)) else '(이름 꼴 아님)'}")
     return problems
 
 
@@ -292,9 +446,12 @@ PAY_PREFIX = SITE + "/"
 AUTH_ERRORS = {"email_verification_required", "authentication_required", "buyer_token_invalid", "unauthorized"}
 
 
+PROFILE_FIELDS = ("name", "phone", "email", "postal_code", "address1", "address2")
+
+
 def clean_profile(d):
     """받는 분 정보를 검사해 정리한다. 틀린 칸 이름 목록을 함께 돌려준다."""
-    p = {k: str(d.get(k, "")).strip()[:200] for k in ("name", "phone", "email", "postal_code", "address1", "address2")}
+    p = {k: str(d.get(k, "")).strip()[:200] for k in PROFILE_FIELDS}
     p["phone"] = re.sub(r"[\s-]", "", p["phone"])
     p["postal_code"] = re.sub(r"[\s-]", "", p["postal_code"])
     bad = []
@@ -350,14 +507,33 @@ def get_profile():
     return jsonify(ok=True, profile=load_profile())
 
 
+@app.post("/api/profile")
+def put_profile():
+    """받는 분 정보만 내 피클 컴퓨터에 저장한다(인증 메일을 보내지 않고, 바이코스메틱을 부르지 않는다)."""
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict):
+        return jsonify(ok=False, code="invalid_body", detail="받는 분 정보를 확인해 주세요"), 400
+    wrong = [k for k in PROFILE_FIELDS if k in d and not isinstance(d[k], str)]
+    if wrong:
+        return jsonify(ok=False, code="invalid_field", fields=wrong, detail="받는 분 정보를 확인해 주세요"), 400
+    p, bad = clean_profile(d)
+    if bad:
+        return jsonify(ok=False, code="invalid_field", fields=bad, detail="받는 분 정보를 확인해 주세요"), 400
+    save_profile(p)
+    return jsonify(ok=True, profile=p)
+
+
 @app.post("/api/verify/start")
 def verify_start():
     """주문할 때마다 이메일로 8자리 코드를 받는다(바이코스메틱 구매자 토큰은 20분짜리라 저장해 둘 수 없다)."""
     d = request.get_json(silent=True) or {}
     p, bad = clean_profile(d)
+    save = d.get("save", True)
+    if not isinstance(save, bool):  # "false" 같은 글자를 '저장'으로 읽지 않는다
+        bad.append("save")
     if bad:
         return jsonify(ok=False, code="invalid_field", fields=bad, detail="받는 분 정보를 확인해 주세요"), 400
-    if d.get("save", True):
+    if save:
         save_profile(p)
     else:
         try:
@@ -386,6 +562,8 @@ def order():
         ikey = str(uuid.uuid4())
     email = p["email"].lower()
     code = re.sub(r"\D", "", str(d.get("code", "")))
+    for k in [k for k, t in TOKENS.items() if time.time() - t[2] > TOKEN_TTL]:
+        TOKENS.pop(k, None)  # 다 된 토큰은 메모리에도 남기지 않는다
     tok = TOKENS.get(ikey)
     # 코드가 오면 늘 코드로 새로 인증한다. 코드 없이 쓰는 토큰은 같은 주문(같은 키 · 같은 이메일)의 재시도뿐이다.
     if len(code) == 8 or not tok or tok[1] != email or time.time() - tok[2] > TOKEN_TTL:
@@ -424,6 +602,6 @@ def order():
            "payment_due_at": o.get("payment_due_at"), "payment_url": pay,
            "summary": (o.get("buyer_summary") or {}).get("text"), "idempotency_key": args["idempotency_key"]}
     if out["payment_url"]:
-        remember({"offer_id": oid, "name": str(d.get("name", ""))[:200], "kind": "payment",
+        remember({"offer_id": oid, "name": NAMES.get(oid, ""), "kind": "payment",
                   "order_no": out["order_no"], "link": out["payment_url"]})
     return jsonify(ok=True, order=out)
