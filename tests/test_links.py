@@ -35,19 +35,17 @@ def test_listed_product_is_a_real_link_with_a_way_out():
     url = next(u for u in KNOWN if "/o/" in u)
     html = card(url)
     assert f'<a class="btn go btn2" href="{url.replace("&", "&amp;")}" data-i="0">바이코스메틱에서 보기</a>' in html
-    assert html.count("prompt:") == 1 and html.index("<details") < html.index("prompt:")
+    assert html.index("<details") < html.index("<b>방금 고른 상품 링크 보내 줘</b>")
 
 
-def test_unlisted_product_asks_pickle_instead_of_a_dead_button():
+def test_unlisted_product_tells_what_to_say_instead_of_a_dead_button():
     html = card("https://buy-cosmetic.com/o/NEW-001?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle")
-    assert 'href="prompt:방금 고른 상품 링크 보내 줘" data-i="0">피클에게 링크 받기</a>' in html
-    assert 'href="https://' not in html and "NEW-001" in html  # 주소 글자는 보인다
+    assert "<b>바이코스메틱에서 세럼 링크 보내 줘</b>" in html and "<a " not in html  # 아직 고른 기록이 없으니 이름으로 말한다
+    assert 'data-i="0"' in html and "NEW-001" in html  # 주소를 펼치면 고른 상품으로 기억한다
 
 
-def test_every_prompt_used_by_the_screen_is_written_in_the_file():
-    used = set(re.findall(r"'(방금 [^']+ 보내 줘)'", SCRIPT))
-    assert used == {"방금 고른 상품 링크 보내 줘", "방금 만든 주문 결제 링크 보내 줘"}
-    assert {"prompt:" + t for t in used} <= set(KNOWN)
+def test_no_prompt_links_because_received_apps_cannot_send_them():
+    assert 'href="prompt:' not in HTML and "'prompt:'" not in SCRIPT
 
 
 def test_order_check_page_is_written_in_the_file():

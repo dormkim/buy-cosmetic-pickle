@@ -68,6 +68,7 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 /* 주 단추(주문하기)는 보조 링크보다 작지 않게: 폭 전체 · 본문 글자 · 50px(UI 비교 12/22) */
 .row button.buy{width:100%;font-size:var(--fs);padding:12px 16px;min-height:50px;font-weight:600}
 .url{margin:6px 0 0;font-size:var(--fs-xs);color:var(--muted);word-break:break-all;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.say{margin-top:8px;padding:10px 12px;border-radius:var(--r);background:var(--soft);font-size:var(--fs-sm)}.say p{margin:0 0 4px;color:var(--muted)}.say b{user-select:text;-webkit-user-select:text}
 .help{margin:2px 0 0;font-size:var(--fs-xs);color:var(--muted)}
 .more{margin-top:4px;font-size:var(--fs-xs);color:var(--muted)}.more summary{cursor:pointer;min-height:24px}
 .note{color:var(--muted);font-size:var(--fs-xs);margin-top:16px}
@@ -336,10 +337,8 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/CP9433049132-c95012394887?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 <a href="https://buy-cosmetic.com/o/CP9627932615-c95693925194?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 </nav>
-<nav id="known-say" hidden>
+<nav hidden>
 <a href="https://buy-cosmetic.com/orders/find"></a>
-<a href="prompt:방금 고른 상품 링크 보내 줘"></a>
-<a href="prompt:방금 만든 주문 결제 링크 보내 줘"></a>
 </nav>
 <script>
 // 화면을 열 때마다 새로 만드는 무작위 번호. 이 화면의 요청을 한 세션으로 묶어 단계를 세는 데만 쓴다.
@@ -383,22 +382,23 @@ function ago(iso) {
   return m < 60 ? m + '분 전 확인' : m < 48 * 60 ? Math.round(m / 60) + '시간 전 확인' : Math.round(m / 1440) + '일 전 확인';
 }
 var last = [];
-// 피클은 이 파일에 처음부터 적혀 있던 주소와 말만 연다(12/22 실제 피클에서 확인). 그래서 상품 주소와 피클에게 보낼 말을
-// 아래 nav#known 에 미리 적어 두고, 거기 있는 주소만 링크로 그린다. 없으면 누르면 채팅으로 링크를 받는 단추를 그린다.
+// 피클은 이 파일에 처음부터 적혀 있던 주소만 연다. 그래서 상품 주소를 아래 nav#known 에 미리 적어 두고, 거기 있는 주소만 링크로 그린다.
+// 누르면 채팅으로 말이 가는 prompt: 링크는, 링크로 받아 설치한 앱에서는 막힌다. 눌러도 반응 없는 단추 대신 채팅에 할 말을 적어 준다.
+// (둘 다 12/22 실제 피클 1.1.24 에서 확인)
 var KNOWN = {};
 Array.prototype.forEach.call(document.querySelectorAll ? document.querySelectorAll('#known a') : [], function (a) { KNOWN[a.getAttribute('href')] = true; });
-function askLink(chatLine, label, attrs, cls) {
-  return '<a class="btn go' + (cls ? ' ' + cls : '') + '" href="' + esc('prompt:' + chatLine) + '"' + (attrs || '') + '>' + label + '</a>';
+function sayBox(chatLine, what) {
+  return '<div class="say"><p>피클 채팅에 이렇게 말하면 ' + what + ' 링크를 보내 줘요.</p><b>' + esc(chatLine) + '</b></div>';
 }
-function linkBlock(url, label, chatLine, askLabel, attrs, cls) {
+function linkBlock(url, label, chatLine, what, attrs, cls) {
   url = safeUrl(url);
   if (!url) return '<p class="help">바이코스메틱 주소가 아니라서 링크를 만들지 않았어요.</p>';
-  var addr = '<p class="url">' + esc(url) + '</p>', say = '<p class="help">단추가 안 되면 피클 채팅에 \'' + esc(chatLine) + '\'라고 말해 주세요</p>';
+  var addr = '<p class="url">' + esc(url) + '</p>';
   if (KNOWN[url]) return '<div class="linkbox"><a class="btn go' + (cls ? ' ' + cls : '') + '" href="' + esc(url) + '"' + (attrs || '') + '>' + label + '</a>' +
-    '<details class="more"><summary>안 열리면</summary>' + askLink(chatLine, askLabel, attrs, 'btn2') + addr + say + '</details></div>';
-  return '<div class="linkbox">' + askLink(chatLine, askLabel, attrs, cls) + '<p class="help">누르면 피클이 채팅으로 링크를 보내 줘요.</p>' +
-    '<details class="more"><summary>주소 보기</summary>' + addr + say + '</details></div>';
+    '<details class="more"><summary>안 열리면</summary>' + sayBox(chatLine, what) + addr + '</details></div>';
+  return '<div class="linkbox">' + sayBox(chatLine, what) + '<details class="more"' + (attrs || '') + '><summary>주소 보기</summary>' + addr + '</details></div>';
 }
+var FIND = '<a class="btn go btn2" href="https://buy-cosmetic.com/orders/find">주문 확인 열기</a>';
 function remember(i) {
   var o = last[i]; if (!o) return;
   fetch('api/pick', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
@@ -481,7 +481,7 @@ function render(items) {
       '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
       comparison(o, i) + (when ? '<div class="meta">' + when + '</div>' : '') +
       (o.available ? '<div class="row"><button type="button" class="buy" data-buy="' + i + '">주문하기</button></div>' : '') +
-      linkBlock(o.link, '바이코스메틱에서 보기', '방금 고른 상품 링크 보내 줘', '피클에게 링크 받기', ' data-i="' + i + '"', 'btn2') +
+      linkBlock(o.link, '바이코스메틱에서 보기', KNOWN[o.link] ? '방금 고른 상품 링크 보내 줘' : '바이코스메틱에서 ' + o.name + ' 링크 보내 줘', '상품', ' data-i="' + i + '"', 'btn2') +
       '</div></li>';
   }).join('');
 }
@@ -578,7 +578,7 @@ function drawDone(o) {
     '<dt>결제기한</dt><dd>' + esc(kst(o.payment_due_at)) + '</dd></dl>' +
     (o.summary ? '<p class="pick" style="white-space:pre-line">' + esc(o.summary) + '</p>' : '') +
     (expired ? '<p class="status err">결제 기한이 지났어요.</p>'
-      : o.payment_url ? linkBlock(o.payment_url, '결제 화면 열기', '방금 만든 주문 결제 링크 보내 줘', '피클에게 결제 링크 받기')
+      : o.payment_url ? linkBlock(o.payment_url, '결제 화면 열기', '방금 만든 주문 결제 링크 보내 줘', '결제') + '<div class="linkbox">' + FIND + '<p class="help">주문 확인 화면에서 메일로 인증해도 결제할 수 있어요.</p></div>'
       : '<p class="status err">결제 화면 주소를 받지 못했어요.</p>') +
     '<p class="pick" id="reorder">' + REORDER_LINE + '</p>' +
     '<div class="actions"><button type="button" class="btn2" data-act="reorder">새로 주문하기</button></div>' +
@@ -587,7 +587,7 @@ function drawDone(o) {
 }
 function drawUnknown() {
   drawCode(MSG.order_unknown);
-  sec().innerHTML += '<div class="linkbox"><a class="btn go btn2" href="https://buy-cosmetic.com/orders/find">주문 확인 열기</a></div>';
+  sec().innerHTML += '<div class="linkbox">' + FIND + '</div>';
 }
 function post(url, body) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

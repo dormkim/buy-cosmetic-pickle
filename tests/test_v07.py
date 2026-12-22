@@ -347,10 +347,10 @@ def test_product_link_is_real_anchor_with_visible_url_and_help_line():
     link = "https://buy-cosmetic.com/o/A1-001?utm_source=pickle&utm_medium=miniapp&utm_campaign=buy-cosmetic-pickle"
     html = card(dict(BASE, price=20000, link=link))
     anchors = re.findall(r'<a ([^>]*)>', html)
-    assert anchors and all("prompt:방금 고른 상품 링크 보내 줘" in a for a in anchors)  # 파일에 없는 주소는 피클에게 부탁한다(0.8.2)
+    assert not anchors  # 파일에 없는 주소는 피클이 열지 않으니 링크로 그리지 않는다
     assert all("target" not in a for a in anchors)
     assert '<p class="url">' + link.replace("&", "&amp;") + "</p>" in html
-    assert "단추가 안 되면 피클 채팅에 '방금 고른 상품 링크 보내 줘'라고 말해 주세요" in html
+    assert "링크 보내 줘</b>" in html
 
 
 @pytest.mark.parametrize("link", ["http://buy-cosmetic.com/o/A1", "javascript:alert(1)", "https://evil.example/o/A1",
@@ -368,7 +368,7 @@ def draw_done(order):
 def test_payment_link_is_anchor_and_reorder_line_is_shown():
     pay = "https://buy-cosmetic.com/pay/x?t=abc"
     html = draw_done({"order_no": "BC-1", "total": 15770, "payment_due_at": "2999-01-01T00:00:00Z", "payment_url": pay})
-    assert '<a class="btn go" href="prompt:방금 만든 주문 결제 링크 보내 줘">피클에게 결제 링크 받기</a>' in html
+    assert '<b>방금 만든 주문 결제 링크 보내 줘</b>' in html and 'href="https://buy-cosmetic.com/orders/find"' in html
     assert f'href="{pay}"' not in html  # 피클이 조용히 막는 단추는 그리지 않는다(0.8.2)
     assert f'<p class="url">{pay}</p>' in html and "방금 만든 주문 결제 링크 보내 줘" in html
     assert "새로 주문하기" in html and "새 주문" in html
@@ -425,10 +425,10 @@ def test_screen_has_profile_only_save_button():
 # ---------------------------------------------------------------- 판 · 문서
 
 def test_version_is_08_and_compat_keeps_shape(mod, monkeypatch):
-    assert mod.UA == "buy-cosmetic-pickle-miniapp/0.8.3"
+    assert mod.UA == "buy-cosmetic-pickle-miniapp/0.8.4"
     monkeypatch.setattr(mod, "list_tools", lambda: [])
     d = mod.app.test_client().get("/api/compat").get_json()
-    assert d["version"] == "0.8.3" and set(d["compat"]) >= {"ok", "problems"}
+    assert d["version"] == "0.8.4" and set(d["compat"]) >= {"ok", "problems"}
 
 
 def test_readme_agent_rules_for_field_names_and_contacts():
