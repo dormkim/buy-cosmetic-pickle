@@ -668,7 +668,8 @@ function orderAct(act, btn) {
   }
   if (act === 'send' || act === 'resend') {
     var p = act === 'send' ? profile() : od.profile;
-    var save = act === 'send' ? document.getElementById('o_save').checked : false;
+    if (act === 'send') { od.save = document.getElementById('o_save').checked; }
+    var save = od.save !== false; // 다시 받기는 처음 고른 저장 여부 그대로(false 로 보내 저장한 정보를 지우던 버그)
     busy(btn, true);
     flushBenefit().then(function () { return post('api/verify/start', Object.assign({ save: save }, p)); }).then(function (d) {
       busy(btn, false);

@@ -272,3 +272,9 @@ def test_screen_does_not_promise_a_coupon():
     boxes = screen("const a = benefitBox('x'); benefit.code = '%s'; console.log(JSON.stringify(a + benefitBox('x')))" % CODE)
     assert "쿠폰이 있는지는 바이코스메틱이 확인해요" in boxes
     assert not any(w in boxes for w in ("쿠폰을 드려요", "쿠폰이 생겨요", "할인돼요", "받을 수 있어요"))
+
+
+def test_asking_for_the_code_again_keeps_the_first_save_choice():
+    page = (ROOT / "mini-app" / "index.html").read_text(encoding="utf-8")
+    assert "od.save = document.getElementById('o_save').checked" in page
+    assert ".checked : false" not in page
