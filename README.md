@@ -24,7 +24,15 @@
 
 This repository is the source of the Pickle mini app **바이코스메틱**. If the user sent you this link, the request means "install this mini app in my Pickle". Follow these steps.
 
-1. **Get the files** — clone this repository (or download it). The mini app is the `mini-app/` folder:
+1. **Get the files** — install only the **latest release**, never the tip of `main`:
+
+   ```
+   curl -fsSL https://api.github.com/repos/dormkim/buy-cosmetic-pickle/releases/latest   # read "tag_name"
+   git clone --depth 1 --branch <tag_name> https://github.com/dormkim/buy-cosmetic-pickle <folder>
+   ```
+
+   If you cannot read the latest release or its tag, stop and tell the user in one line. Do not use `main` instead.
+   The mini app is the `mini-app/` folder:
    - `mini-app/index.html` — the screen (frontend, no external scripts or styles)
    - `mini-app/app.py` — the backend entry point (Flask, standard library otherwise). It needs `flask` (see `mini-app/requirements.txt`).
    - Keep the `mini-app/` folder whole.
@@ -36,7 +44,7 @@ This repository is the source of the Pickle mini app **바이코스메틱**. If 
 
    Send the `display.url` (`pickle://mini-app?...`) from the result to the user, and tell them to open it and press **"이 미니앱 신뢰하기"** in the ⋯ menu once. A received mini app stays off until then.
 3. **Check it works** — after the user trusts it, call the backend `GET /api/health`. `{"ok": true, "internet": true}` means it can reach buy-cosmetic.com. If `internet` is false, tell the user plainly that this Pickle cannot reach external sites from mini apps, and stop. Do not try other workarounds.
-4. **Updating** — when the user asks to update, pull this repository again and run `mini-app update <id> --file <folder>/mini-app/index.html` (follow `mini-app --help` for the exact flags in this Pickle).
+4. **Updating** — when the user asks to update, get the latest release again the same way as step 1 (into a new folder; if there is no release tag, stop and tell the user) and run `mini-app update <id> --file <folder>/mini-app/index.html` (follow `mini-app --help` for the exact flags in this Pickle).
    - **Is an update needed?** `GET /api/compat` compares this version with the tools buy-cosmetic.com offers now. If `compat.ok` is `false`, this version no longer matches the shop: tell the user in one line that an update is available and update when they agree. `null` means it could not check; do nothing.
 
 Rules for the agent:
@@ -106,6 +114,6 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 ## 변경 기록
 
-- 0.7 — 몰이 준 표시용 값(순위 · 판매처 가격 · 별점 · 용량 · 10ml당 가격)을 그리고, 값이 없으면 줄을 숨깁니다. 새 비교 값은 몰 응답의 `display` 묶음(최대 8줄, 글자만)으로 받아 재설치 없이 그립니다. 검색 예시 낱말과 안내 한 줄은 몰이 주면 그 문구를 씁니다. 상품 · 결제 링크를 누르는 진짜 링크로 바꾸고 주소를 글자로도 보여 줍니다(피클이 새 창 열기 · 복사를 막아서). 결제 링크가 만료되면 "새로 주문하기"를 안내합니다. 인증 메일 없이 받는 분 정보만 저장하는 단추를 더했습니다. 화면 색과 모양을 바이코스메틱 몰 디자인에 맞췄습니다.
+- 0.7 — 몰이 준 표시용 값(순위 · 판매처 가격 · 별점 · 용량 · 10ml당 가격)을 그리고, 값이 없으면 줄을 숨깁니다. 새 비교 값은 몰 응답의 `display` 묶음(최대 8줄, 글자만)으로 받아 재설치 없이 그립니다. 검색 예시 낱말과 안내 한 줄은 몰이 주면 그 문구를 씁니다. 상품 · 결제 링크를 누르는 진짜 링크로 바꾸고 주소를 글자로도 보여 줍니다(피클이 새 창 열기 · 복사를 막아서). 결제 링크가 만료되면 "새로 주문하기"를 안내합니다. 인증 메일 없이 받는 분 정보만 저장하는 단추를 더했습니다. 화면 색과 모양을 바이코스메틱 몰 디자인에 맞췄습니다. 설치와 업데이트는 이제 정식 릴리스로만 받습니다.
 
 - 0.6 — 상품 카드에 판매처별 가격 비교를 추가하고, 서버가 지원하면 쿠팡 랭킹 순으로 검색할 수 있습니다.
