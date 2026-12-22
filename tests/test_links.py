@@ -22,7 +22,7 @@ def card(link):
 
 
 def test_file_carries_shop_addresses_in_the_exact_form_the_backend_sends():
-    links = [u for u in KNOWN if u.startswith("https://")]
+    links = [u for u in KNOWN if "/o/" in u]
     assert len(links) > 150 and len(set(links)) == len(links)
     spec = importlib.util.spec_from_file_location("bc_app_l", ROOT / "mini-app" / "app.py")
     m = importlib.util.module_from_spec(spec)
@@ -32,7 +32,7 @@ def test_file_carries_shop_addresses_in_the_exact_form_the_backend_sends():
 
 
 def test_listed_product_is_a_real_link_with_a_way_out():
-    url = next(u for u in KNOWN if u.startswith("https://"))
+    url = next(u for u in KNOWN if "/o/" in u)
     html = card(url)
     assert f'<a class="btn go btn2" href="{url.replace("&", "&amp;")}" data-i="0">바이코스메틱에서 보기</a>' in html
     assert html.count("prompt:") == 1 and html.index("<details") < html.index("prompt:")
@@ -48,3 +48,7 @@ def test_every_prompt_used_by_the_screen_is_written_in_the_file():
     used = set(re.findall(r"'(방금 [^']+ 보내 줘)'", SCRIPT))
     assert used == {"방금 고른 상품 링크 보내 줘", "방금 만든 주문 결제 링크 보내 줘"}
     assert {"prompt:" + t for t in used} <= set(KNOWN)
+
+
+def test_order_check_page_is_written_in_the_file():
+    assert "https://buy-cosmetic.com/orders/find" in KNOWN and SCRIPT.count("https://buy-cosmetic.com/orders/find") == 1

@@ -13,14 +13,15 @@ import pytest
 APP = pathlib.Path(__file__).resolve().parents[1] / "mini-app" / "app.py"
 GOOD = {"name": "김바이", "phone": "010-1234-5678", "email": "buyer@example.com",
         "postal_code": "", "address1": "서울시 어딘가 1", "address2": ""}
+# 회사 서버의 OpenAPI 계약(createOrder 응답)에서 만든 꼴. 손으로 지어낸 꼴로 시험해 0.4~0.8.2 의 주문 버그를 놓쳤다.
+ORDER = json.loads((APP.parents[1] / "tests" / "fixtures" / "create_order_20261222.json").read_text(encoding="utf-8"))
 OFFER = {"offer_id": "A1-001", "name": "수분 세럼", "available": True, "prices": {"list": 20000}}
 
 
 def shop(name, args):
     return {"search_offers": {"offers": [OFFER]}, "get_offer": {"offer": OFFER},
             "request_email_verification": {"status": "sent"}, "confirm_email_verification": {"buyer_token": "tok"},
-            "create_order": {"order_no": "BC-1", "status": "created", "total": {"amount_minor": 18000},
-                             "payment_url": "https://buy-cosmetic.com/pay/x?t=abc"}}[name]
+            "create_order": ORDER}[name]
 
 
 @pytest.fixture()
@@ -58,7 +59,7 @@ def test_order_then_payment_link_is_readable_by_the_agent(pickle):
     pickle("get", "/api/search?q=세럼")
     assert pickle("post", "/api/verify/start", {**GOOD, "save": True})[0] == 200
     code, d = pickle("post", "/api/order", {"offer_id": "A1-001", "code": "12345678"})  # 받는 분 정보는 저장한 것을 쓴다
-    assert code == 200 and d["ok"]
+    assert code == 200 and d["ok"] and d["order"]["total"] == 15930 and d["order"]["order_no"] == "20261222-TEST01"
     last = pickle("get", "/api/last")[1]["picks"][0]
     assert last["kind"] == "payment" and last["name"] == "수분 세럼" and last["link"].startswith("https://buy-cosmetic.com/pay/")
 
@@ -81,3 +82,25 @@ def test_search_still_works_when_nothing_can_be_saved(pickle):
     finally:
         os.chmod(pickle.dir, 0o700)
     assert code == 200 and len(d["offers"]) == 1
+
+
+@pytest.mark.parametrize("change", [{"total": None}, {"total": {"amount_minor": 15930}}, {"quote": None}, {"buyer_summary": "글자"},
+                                    {"buyer_summary": {"text": 3}}, {"payment_url": None}, {"payment_due_at": None}])
+def test_created_order_is_never_reported_as_a_failure(pickle, monkeypatch, change):
+    """주문이 만들어진 뒤에는 응답 꼴이 달라져도 실패로 보이지 않는다(실패로 보이면 손님이 또 주문한다)."""
+    monkeypatch.setitem(globals(), "ORDER", {**ORDER, **change})
+    code, d = pickle("post", "/api/order", {"offer_id": "A1-001", "code": "12345678", "profile": GOOD})
+    assert code == 200 and d["ok"] and d["order"]["order_no"] == "20261222-TEST01"
+
+
+def test_lost_answer_says_unknown_not_failed(pickle, monkeypatch):
+    real = shop
+
+    def lost(name, args):
+        if name == "create_order":
+            raise TimeoutError("답이 없음")
+        return real(name, args)
+
+    monkeypatch.setitem(globals(), "shop", lost)
+    code, d = pickle("post", "/api/order", {"offer_id": "A1-001", "code": "12345678", "profile": GOOD})
+    assert code == 502 and d["code"] == "order_unknown"

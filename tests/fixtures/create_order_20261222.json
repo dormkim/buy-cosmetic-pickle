@@ -1,0 +1,36 @@
+{
+ "order_id": "00000000-0000-4000-8000-000000000001",
+ "checkout_id": "00000000-0000-4000-8000-000000000002",
+ "order_no": "20261222-TEST01",
+ "status": "created",
+ "quote": {
+  "quote_version": "x",
+  "currency": "KRW",
+  "lines": [
+   {
+    "offer_id": "x",
+    "qty": 1,
+    "unit_price_minor": 1,
+    "line_total_minor": 1,
+    "price_source": "displayed"
+   }
+  ],
+  "subtotal_minor": 1,
+  "discount_minor": 1,
+  "shipping_minor": 1,
+  "tax_minor": 1,
+  "total_minor": 15930,
+  "quoted_at": "2026-12-22T07:56:03.000Z",
+  "source_checked_at": "2026-12-22T07:56:03.000Z"
+ },
+ "currency": "KRW",
+ "total": 15930,
+ "payment_due_at": "2026-12-22T07:56:03.000Z",
+ "payment_due_original_at": "2026-12-22T07:56:03.000Z",
+ "payment_extension": {
+  "available": true,
+  "used": true,
+  "extended_at": "2026-12-22T07:56:03.000Z"
+ },
+ "payment_url": "https://buy-cosmetic.com/pay/00000000-0000-4000-8000-000000000001?t=test-only"
+}

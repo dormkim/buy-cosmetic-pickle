@@ -18,7 +18,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.8.2"
+UA = "buy-cosmetic-pickle-miniapp/0.8.3"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
@@ -609,19 +609,22 @@ def order():
     except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
         if isinstance(e, McpError) and e.code in AUTH_ERRORS:
             TOKENS.pop(ikey, None)
+        if not isinstance(e, McpError):  # 답을 못 받았을 뿐 주문은 만들어졌을 수 있다. 실패라고 말해 또 주문하게 하지 않는다.
+            return jsonify(ok=False, code="order_unknown", idempotency_key=ikey), 502
         return fail(e)
-    total = (o.get("total") or {}).get("amount_minor")
-    if total is None:
-        total = (o.get("quote") or {}).get("total_minor")
-    if not isinstance(total, int) or isinstance(total, bool):
-        total = None
+    # 여기부터는 주문이 이미 만들어졌다. 응답 꼴이 달라도 오류를 내지 않는다(0.8.2 까지 total 을 묶음으로 읽다가 만들어진 주문을 실패로 보였다).
+    o = _obj(o)
+    total = next((v for v in (o.get("total"), _obj(o.get("quote")).get("total_minor")) if isinstance(v, int) and not isinstance(v, bool)), None)
     pay = o.get("payment_url")
     if not (isinstance(pay, str) and pay.startswith(PAY_PREFIX)):
         pay = None
     out = {"order_no": str(o.get("order_no") or ""), "status": o.get("status"), "total": total,
            "payment_due_at": o.get("payment_due_at"), "payment_url": pay,
-           "summary": (o.get("buyer_summary") or {}).get("text"), "idempotency_key": args["idempotency_key"]}
+           "summary": text(_obj(o.get("buyer_summary")).get("text"), 2000), "idempotency_key": args["idempotency_key"]}
     if out["payment_url"]:
-        remember({"offer_id": oid, "name": load_names().get(oid, ""), "kind": "payment",
-                  "order_no": out["order_no"], "link": out["payment_url"]})
+        try:
+            remember({"offer_id": oid, "name": load_names().get(oid, ""), "kind": "payment",
+                      "order_no": out["order_no"], "link": out["payment_url"]})
+        except OSError:
+            pass
     return jsonify(ok=True, order=out)

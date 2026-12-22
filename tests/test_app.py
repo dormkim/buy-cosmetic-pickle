@@ -29,7 +29,7 @@ def mod(tmp_path, monkeypatch):
                 raise m.McpError("verification_code_invalid", "틀린 코드", {})
             return {"buyer_token": "tok-verified"}
         if name == "create_order":
-            return {"order_no": "BC-1", "status": "created", "total": {"amount_minor": 15770},
+            return {"order_no": "BC-1", "status": "created", "total": 15770,
                     "payment_due_at": "2026-12-21T14:59:00Z",
                     "payment_url": "https://buy-cosmetic.com/pay/x?t=abc"}
         raise AssertionError(name)
@@ -124,7 +124,7 @@ def test_payment_url_outside_site_is_dropped(mod, monkeypatch):
 
     def evil(name, args):
         if name == "create_order":
-            return {"order_no": "BC-2", "total": {"amount_minor": "<b>1</b>"}, "payment_url": "javascript:alert(1)"}
+            return {"order_no": "BC-2", "total": "<b>1</b>", "payment_url": "javascript:alert(1)"}
         return real(name, args)
 
     monkeypatch.setattr(mod, "call_tool", evil)

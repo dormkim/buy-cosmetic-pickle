@@ -337,6 +337,7 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 <a href="https://buy-cosmetic.com/o/CP9627932615-c95693925194?utm_source=pickle&amp;utm_medium=miniapp&amp;utm_campaign=buy-cosmetic-pickle"></a>
 </nav>
 <nav id="known-say" hidden>
+<a href="https://buy-cosmetic.com/orders/find"></a>
 <a href="prompt:방금 고른 상품 링크 보내 줘"></a>
 <a href="prompt:방금 만든 주문 결제 링크 보내 줘"></a>
 </nav>
@@ -526,6 +527,7 @@ var MSG = { verification_code_invalid: '코드가 맞지 않아요. 메일의 8�
   verification_code_expired: '코드가 만료됐어요. 코드를 다시 받아 주세요.',
   mail_rate_limited: '메일을 잠시 보낼 수 없어요. 조금 뒤 다시 받아 주세요.',
   code_required: '메일로 받은 8자리 코드를 넣어 주세요.', invalid_field: '빨간 칸을 확인해 주세요.',
+  order_unknown: '주문서가 만들어졌는지 확인하지 못했어요. 다시 주문하기 전에 메일이나 주문 확인 화면을 먼저 봐 주세요.',
   quantity_limit_exceeded: '이 상품은 한 주문에 1개까지예요.', network: '바이코스메틱에 연결하지 못했어요.' };
 function sec() { return document.getElementById('order'); }
 function startOrder(i) {
@@ -583,6 +585,10 @@ function drawDone(o) {
     '<p class="pick">카드 정보는 결제 화면에서만 넣어요. 기한이 지나면 주문은 저절로 취소돼요.</p></div>';
   od.done = o;
 }
+function drawUnknown() {
+  drawCode(MSG.order_unknown);
+  sec().innerHTML += '<div class="linkbox"><a class="btn go btn2" href="https://buy-cosmetic.com/orders/find">주문 확인 열기</a></div>';
+}
 function post(url, body) {
   return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(function (r) { return r.json(); });
@@ -619,10 +625,11 @@ function orderAct(act, btn) {
       code: document.getElementById('o_code').value, idempotency_key: od.key }).then(function (d) {
       if (!d.ok) {
         if (d.code === 'invalid_field') { drawInfo(od.profile, d.fields, MSG.invalid_field); return; }
+        if (d.code === 'order_unknown') { drawUnknown(); return; }
         drawCode(MSG[d.code] || d.detail || '주문서를 만들지 못했어요.'); return;
       }
       od.key = d.order.idempotency_key; drawDone(d.order);
-    }).catch(function () { drawCode(MSG.network); });
+    }).catch(function () { drawUnknown(); });
   }
 }
 document.getElementById('f').addEventListener('submit', function (e) {
