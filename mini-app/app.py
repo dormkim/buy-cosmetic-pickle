@@ -554,7 +554,7 @@ def read_benefit_code(raw):
                 return m.group(1).upper()
     # 3. 문장 속에 따로 적힌 코드("혜택 코드: …"). 도메인이 있는 주소는 이미 봤으니 뺀다.
     for word in re.findall(_TEN, BENEFIT_ADDRESS.sub(lambda m: " " if m.group(1) else m.group(0), s)):
-        if benefit_shape(word.upper()):
+        if benefit_shape(word.upper()) and not word.isdigit():  # 문장 속 숫자 10자리는 전화번호 · 주문 번호로 본다
             return word.upper()
     return ""
 
@@ -568,10 +568,9 @@ def load_benefit():
     return code if benefit_shape(code) else ""
 
 
-def with_benefit(args):
-    """저장한 혜택 코드가 있으면 도구 인자에 싣는다. 없으면 칸 자체를 보내지 않는다."""
-    code = load_benefit()
-    return {**args, "benefit_code": code} if code else args
+def with_benefit(args, code):
+    """혜택 코드가 있으면 도구 인자에 싣는다. 없거나 꼴이 다르면 칸 자체를 보내지 않는다."""
+    return {**args, "benefit_code": code} if benefit_shape(code) else args
 
 
 def benefit_result(got):
@@ -674,7 +673,7 @@ def verify_start():
             os.remove(PROFILE)
         except FileNotFoundError:
             pass
-    args = with_benefit({"email": p["email"]})
+    args = with_benefit({"email": p["email"]}, load_benefit())
     try:
         call_tool("request_email_verification", args)
     except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
@@ -723,7 +722,9 @@ def order():
     if query:
         args["q_request"] = f"피클 미니앱에서 '{query}'(으)로 검색해 이 상품을 골랐습니다."
     try:
-        o = call_tool("create_order", with_benefit(args))
+        # 저장된 값이 아니라 이 주문의 인증 메일을 청할 때 보낸 코드다(화면이 들고 있다). 그 뒤에 코드를 바꾸거나 지워도
+        # 인증과 주문의 코드가 갈리지 않고, 같은 주문 키로 다시 보내도 내용이 같다.
+        o = call_tool("create_order", with_benefit(args, d.get("benefit_code")))
     except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
         if isinstance(e, McpError) and e.code in AUTH_ERRORS:
             TOKENS.pop(ikey, None)

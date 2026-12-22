@@ -683,7 +683,7 @@ function orderAct(act, btn) {
   if (act === 'make') {
     busy(btn, true); btn.textContent = '만드는 중…';
     post('api/order', { offer_id: od.offer.offer_id, name: od.offer.name, query: od.query, profile: od.profile,
-      code: document.getElementById('o_code').value, idempotency_key: od.key }).then(function (d) {
+      code: document.getElementById('o_code').value, idempotency_key: od.key, benefit_code: od.sent || '' }).then(function (d) {
       if (d.benefit) od.got = d.benefit;
       if (!d.ok) {
         if (d.code === 'invalid_field') { drawInfo(od.profile, d.fields, MSG.invalid_field); return; }

@@ -135,8 +135,9 @@ def test_cannot_save_says_so_and_order_still_works(pickle):
 
 def test_code_goes_into_both_verification_and_order(pickle):
     pickle("post", "/api/benefit", {"text": CODE.lower()})
-    assert pickle("post", "/api/verify/start", GOOD)[1]["benefit_code"] == CODE
-    assert pickle("post", "/api/order", ORDER_BODY)[1]["ok"]
+    used = pickle("post", "/api/verify/start", GOOD)[1]["benefit_code"]
+    assert used == CODE
+    assert pickle("post", "/api/order", {**ORDER_BODY, "benefit_code": used})[1]["ok"]
     sent = dict(pickle.calls)
     assert sent["request_email_verification"] == {"email": "buyer@example.com", "benefit_code": CODE}
     assert sent["create_order"]["benefit_code"] == CODE
@@ -153,6 +154,31 @@ def test_without_a_code_the_field_is_not_sent_at_all(pickle, cleared):
     assert len(pickle.calls) == 3 and all("benefit_code" not in args for _, args in pickle.calls)
 
 
+def test_order_keeps_the_code_used_for_verification_even_if_it_is_cleared_or_retried(pickle):
+    """인증 메일을 받은 뒤 코드를 지우거나 바꿔도 주문의 코드는 인증 때와 같고, 같은 주문 키의 재시도도 같은 내용이다."""
+    pickle("post", "/api/benefit", {"text": CODE})
+    used = pickle("post", "/api/verify/start", GOOD)[1]["benefit_code"]
+    pickle("post", "/api/benefit/clear", {})
+    for _ in range(2):
+        assert pickle("post", "/api/order", {**ORDER_BODY, "benefit_code": used})[1]["ok"]
+    orders = [args for name, args in pickle.calls if name == "create_order"]
+    assert len(orders) == 2 and orders[0] == orders[1] and orders[0]["benefit_code"] == CODE
+    assert "benefit_code: od.sent || ''" in SCRIPT
+
+
+@pytest.mark.parametrize("odd", [3, None, ["x"], {"a": 1}, "short", CODE[:-1] + "0"])
+def test_odd_code_from_the_screen_is_dropped_and_order_still_works(pickle, odd):
+    assert pickle("post", "/api/order", {**ORDER_BODY, "benefit_code": odd})[1]["ok"]
+    assert "benefit_code" not in dict(pickle.calls)["create_order"]
+
+
+def test_ten_digit_numbers_in_a_sentence_are_never_a_code():
+    m = load()
+    hits = [n for n in range(200000000, 200002000) if m.benefit_shape(f"{n:010d}")]
+    assert hits  # 확인 글자만으로는 숫자 10자리가 통과할 수 있다
+    assert all(m.read_benefit_code(f"전화번호는 {n:010d} 예요") == "" for n in hits)
+
+
 def test_contract_watches_the_field(pickle):
     m = load()
     tools = json.loads((ROOT / "tests" / "fixtures" / "mcp_tools_20261222.json").read_text(encoding="utf-8"))
@@ -166,7 +192,7 @@ def test_code_never_reaches_logs_or_the_agent_list(pickle, caplog, capfd):
     caplog.set_level(logging.DEBUG)
     pickle("post", "/api/benefit", {"text": CODE})
     pickle("post", "/api/verify/start", GOOD)
-    pickle("post", "/api/order", ORDER_BODY)
+    pickle("post", "/api/order", {**ORDER_BODY, "benefit_code": CODE})
     assert CODE not in json.dumps(pickle("get", "/api/last")[1])
     out = capfd.readouterr()
     assert CODE not in caplog.text + out.out + out.err
