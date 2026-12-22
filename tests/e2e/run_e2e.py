@@ -167,13 +167,13 @@ def run_theme(browser: Any, base_url: str, color_scheme: str, out_dir: Path,
         timed("C 상품 선택", choose)
 
         def links() -> str:
-            # 0.7: 피클은 사람이 누른 진짜 <a href="https://…"> 만 넘긴다. 누르면 화면을 떠나므로 모양만 본다.
+            # 0.8.2: 피클은 파일에 미리 적힌 주소만 연다. 파는 상품은 거의 다 적혀 있어 진짜 링크다. 누르면 화면을 떠나므로 모양만 본다.
             page.locator("#order").locator("button", has_text="닫기").click()
             link = page.locator("#list a.go").first
             href = link.get_attribute("href") or ""
             if not href.startswith("https://buy-cosmetic.com/") or link.get_attribute("target"):
                 raise AssertionError(f"상품 링크가 진짜 https 링크가 아니에요: {href[:80]}")
-            if not text_contains(page, href) or not text_contains(page, "안 열리면 피클 채팅에"):
+            if not text_contains(page, href) or not text_contains(page, "단추가 안 되면 피클 채팅에"):
                 raise AssertionError("링크 주소 글자나 안내 한 줄이 보이지 않아요")
             return "진짜 링크 · 주소 글자 · 안내 한 줄 확인"
         timed("D 링크 대비책", links)

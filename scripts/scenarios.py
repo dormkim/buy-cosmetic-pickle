@@ -14,14 +14,18 @@ import datetime as dt
 import hashlib
 import importlib.util
 import json
+import os
 import pathlib
+import re
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 COMPARE_FIELDS = ("ranks", "source_prices", "unit_price", "rating")  # 몰 MCP 비교값 칸
 
 
 def load_app():
+    os.environ.setdefault("MINIAPP_DATA_DIR", tempfile.mkdtemp(prefix="bc-miniapp-"))  # 앱 폴더에 파일을 남기지 않는다
     spec = importlib.util.spec_from_file_location("bc_app_watch", ROOT / "mini-app" / "app.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
@@ -99,6 +103,11 @@ def run(m):
     n = len((r.get_json() or {}).get("offers") or [])
     # 첫 화면은 낱말 없이 몰의 첫 목록을 그린다. 0개면 처음 여는 사람이 빈 화면을 본다.
     add("S9", "첫 화면 목록(낱말 없음)", "fail" if r.status_code != 200 else "pass" if n else "warn", f"{n}개")
+    written = set(re.findall(r'<a href="(https://[^"]+)"></a>', (ROOT / "mini-app" / "index.html").read_text(encoding="utf-8").replace("&amp;", "&")))
+    shown = [o.get("link") for o in (c.get("/api/search?q=").get_json() or {}).get("offers") or []]
+    miss = [u for u in shown if u not in written]
+    # 파일에 없는 상품은 피클이 링크를 열지 않는다(피클에게 받기 단추로 대신). 많이 쌓이면 make_links.py 로 새 버전을 낸다.
+    add("L1", "첫 화면 상품 주소가 파일에 있나", "warn" if len(miss) * 5 > len(shown) else "pass", f"{len(shown) - len(miss)}/{len(shown)}")
     add("S10", "틀린 상품 번호는 막음", "pass" if c.get("/api/offer?id=../x").status_code == 400 else "fail")
 
     if first:
