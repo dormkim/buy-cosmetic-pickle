@@ -7,4 +7,5 @@ profile.json
 scenarios.json
 .e2e-out/
 names.json
+benefit.json
 *.tmp

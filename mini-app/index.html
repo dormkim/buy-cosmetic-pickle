@@ -87,6 +87,10 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
 #order .done dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0;font-size:14px}
 #order .done dt{color:var(--muted)}#order .done dd{margin:0;font-variant-numeric:tabular-nums}
 .linkbox{margin-top:8px}
+.benefit{margin:0 0 12px;font-size:var(--fs-sm)}.benefit summary{cursor:pointer;min-height:24px}
+.benefit label{display:block;font-size:var(--fs-xs);color:var(--muted);margin:8px 0 3px}
+.benefit .line{display:flex;gap:8px;align-items:center}.benefit .line b{flex:1;font-size:var(--fs);letter-spacing:.04em;user-select:text;-webkit-user-select:text}
+.benefit .line button{flex:none}#order .benefit{margin:12px 0 0}#order .benefit .line input{flex:1;width:auto;min-width:0}
 </style>
 </head>
 <body>
@@ -101,6 +105,7 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
   <input id="q" name="q" placeholder="예: 선크림, 토리든, 수분크림" autocomplete="off" enterkeyhint="search" maxlength="200">
   <button id="b" type="submit">찾기</button>
 </form>
+<div id="benefit" class="benefit" aria-live="polite"></div>
 <div id="s" class="status" role="status" aria-live="polite"></div>
 <button id="ranking" type="button" class="btn2" hidden>쿠팡 랭킹 순</button>
 <div id="upd" class="status err" role="status" hidden></div>
@@ -519,6 +524,57 @@ function search(q, ranked) {
     render(d.offers);
   }).catch(function () { if (mine !== searchNo) return; ranking.disabled = b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
 }
+// ---- 혜택 코드(선택). 읽기 · 저장은 백엔드(api/benefit)가 하고, 화면은 첫 화면과 주문서 두 곳에 같은 상태를 그린다.
+var benefit = { code: '', text: '', note: '', err: false };  // 저장된 코드 · 아직 저장하지 않은 글 · 알림 한 줄
+var BENEFIT_INPUTS = ['benefit_top', 'benefit_order'];
+function benefitBox(id) {
+  var note = benefit.note ? '<p class="bnote status' + (benefit.err ? ' err' : '') + '">' + esc(benefit.note) + '</p>' : '';
+  if (benefit.code) return '<p class="help">혜택 코드</p><div class="line"><b>' + esc(benefit.code) + '</b>' +
+    '<button type="button" class="btn2" data-benefit="clear">지우기</button></div>' + note +
+    // 인증 메일을 이미 보낸 뒤에 넣은 코드는 그 인증에 실리지 않았다.
+    (od && od.sent != null && od.sent !== benefit.code ? '<p class="help">인증 메일을 보낸 뒤에 넣은 코드예요. "코드 다시 받기"를 누르면 인증에도 실려요.</p>' : '') +
+    '<p class="help">이메일 인증과 주문서를 만들 때 바이코스메틱에 같이 보내요. 쿠폰이 있는지는 바이코스메틱이 확인해요.</p>';
+  return '<label for="' + id + '">혜택 코드(선택)</label><div class="line"><input id="' + id + '" data-benefit-input autocomplete="off" autocapitalize="off" spellcheck="false"' +
+    ' maxlength="2000" placeholder="코드나 받은 주소 붙여 넣기" value="' + esc(benefit.text) + '"><button type="button" class="btn2" data-benefit="save">넣기</button></div>' + note;
+}
+function drawBenefit() {
+  var top = document.getElementById('benefit'), inOrder = document.getElementById('o_benefit');
+  if (top) top.innerHTML = benefit.code ? benefitBox('benefit_top') :
+    '<details' + (benefit.text || benefit.note ? ' open' : '') + '><summary>혜택 코드가 있나요?</summary>' + benefitBox('benefit_top') + '</details>';
+  if (inOrder) inOrder.innerHTML = benefitBox('benefit_order');
+}
+function benefitCall(url, body, done) {
+  return post(url, body).then(function (d) {
+    if (d.ok) benefit = { code: typeof d.code === 'string' ? d.code : '', text: '', note: done, err: false };
+    else { benefit.note = d.detail || '혜택 코드를 확인하지 못했어요.'; benefit.err = true; }
+  }).catch(function () { benefit.note = '혜택 코드를 저장하지 못했어요. 잠시 뒤 다시 해 주세요.'; benefit.err = true; }).then(drawBenefit);
+}
+function saveBenefit() { return benefitCall('api/benefit', { text: benefit.text }, ''); }
+// "넣기"를 누르지 않고 다음으로 가도 붙여 넣은 코드가 빠지지 않게 한다. 읽지 못해도 주문은 막지 않는다.
+function flushBenefit() { return !benefit.code && benefit.text.trim() ? saveBenefit() : Promise.resolve(); }
+document.addEventListener('input', function (e) {
+  if (!e.target || !e.target.dataset || e.target.dataset.benefitInput == null) return;
+  benefit.text = e.target.value; benefit.note = '';
+  document.querySelectorAll('.bnote').forEach(function (n) { n.remove(); });  // 새로 적으면 앞 알림은 지운다
+  BENEFIT_INPUTS.forEach(function (id) { var x = document.getElementById(id); if (x && x !== e.target) x.value = benefit.text; });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.isComposing && e.target && e.target.dataset && e.target.dataset.benefitInput != null) { e.preventDefault(); saveBenefit(); }
+});
+document.addEventListener('click', function (e) {
+  var b = e.target && e.target.closest ? e.target.closest('[data-benefit]') : null; if (!b) return;
+  b.disabled = true;
+  if (b.dataset.benefit === 'clear') benefitCall('api/benefit/clear', {}, '혜택 코드를 지웠어요.'); else saveBenefit();
+});
+// 인증 결과에 바이코스메틱이 준 쿠폰 · 화면용 묶음이 있을 때만 그린다. 모르는 칸은 보지 않는다.
+function benefitResult(r) {
+  if (!r || typeof r !== 'object') return '';
+  var out = (Array.isArray(r.coupons) ? r.coupons : []).filter(function (c) { return c && Number.isFinite(c.percent); }).map(function (c) {
+    var until = isFinite(Date.parse(c.available_until)) ? kst(c.available_until) : '';
+    return '<p>' + c.percent + '% 쿠폰이 생겼어요.' + (until ? ' ' + esc(until) + '까지 쓸 수 있어요.' : '') + '</p>';
+  }).join('') + displayRows(r.display);
+  return out ? '<div class="say got"><b>이메일 인증 결과</b>' + out + '</div>' : '';
+}
 // ---- 주문서까지 (v2). 카드 값은 여기서 받지 않는다.
 var od = null; // { offer, query, key, step }
 var FIELDS = [['name', '받는 분 이름', 'name'], ['phone', '전화번호(숫자만)', 'tel'], ['email', '이메일(인증 코드를 받아요)', 'email'],
@@ -545,6 +601,7 @@ function drawInfo(p, bad, msg, okMsg) {
     return '<label for="o_' + f[0] + '">' + f[1] + '</label><input id="o_' + f[0] + '" autocomplete="' + f[2] + '" value="' +
       esc(p[f[0]] || '') + '"' + ((bad || []).indexOf(f[0]) >= 0 ? ' aria-invalid="true"' : '') + '>';
   }).join('') + '<label class="chk"><input type="checkbox" id="o_save" checked> 내 피클에 저장해서 다음에 채워 두기</label>' +
+    '<div id="o_benefit" class="benefit">' + benefitBox('benefit_order') + '</div>' +
     (msg ? '<p class="status err">' + esc(msg) + '</p>' : '') + (okMsg ? '<p class="status ok">' + esc(okMsg) + '</p>' : '') +
     '<div class="actions"><button type="button" data-act="send">인증 코드 받기</button>' +
     '<button type="button" class="btn2" data-act="saveprofile">정보만 저장</button>' +
@@ -556,7 +613,9 @@ function profile() {
   var p = {}; FIELDS.forEach(function (f) { p[f[0]] = document.getElementById('o_' + f[0]).value; }); return p;
 }
 function drawCode(msg) {
-  sec().innerHTML = head() + '<p>' + esc(od.profile.email) + '로 8자리 코드를 보냈어요.</p>' +
+  sec().innerHTML = head() + '<p>' + esc(od.profile.email) + '로 8자리 코드를 보냈어요.</p>' + benefitResult(od.got) +
+    (od.sent ? '<p class="pick">혜택 코드 ' + esc(od.sent) + '도 같이 보냈어요.</p>'
+      : !benefit.code && benefit.text.trim() ? '<p class="pick">혜택 코드는 읽지 못해 빼고 보냈어요. "정보 고치기"에서 다시 넣을 수 있어요.</p>' : '') +
     '<label for="o_code">인증 코드</label><input id="o_code" inputmode="numeric" autocomplete="one-time-code" maxlength="12">' +
     (msg ? '<p class="status err">' + esc(msg) + '</p>' : '') +
     '<div class="actions"><button type="button" data-act="make">주문서 만들기</button>' +
@@ -575,7 +634,7 @@ function drawDone(o) {
   var expired = payExpired(o);
   sec().innerHTML = '<div class="done"><h2>주문서를 만들었어요</h2><dl><dt>상품</dt><dd>' + esc(od.offer.name) + '</dd>' +
     '<dt>주문 번호</dt><dd>' + esc(o.order_no) + '</dd><dt>결제 금액</dt><dd>' + esc(won(o.total)) + '</dd>' +
-    '<dt>결제기한</dt><dd>' + esc(kst(o.payment_due_at)) + '</dd></dl>' +
+    '<dt>결제기한</dt><dd>' + esc(kst(o.payment_due_at)) + '</dd></dl>' + benefitResult(od.got) +
     (o.summary ? '<p class="pick" style="white-space:pre-line">' + esc(o.summary) + '</p>' : '') +
     (expired ? '<p class="status err">결제 기한이 지났어요.</p>'
       : o.payment_url ? linkBlock(o.payment_url, '결제 화면 열기', '방금 만든 주문 결제 링크 보내 줘', '결제') + '<div class="linkbox">' + FIND + '<p class="help">주문 확인 화면에서 메일로 인증해도 결제할 수 있어요.</p></div>'
@@ -595,12 +654,12 @@ function post(url, body) {
 }
 function busy(btn, on) { if (btn) { btn.disabled = on; } }
 function orderAct(act, btn) {
-  if (act === 'close') { sec().hidden = true; od = null; return; }
-  if (act === 'back') { od.key = newKey(); drawInfo(od.profile); return; }
-  if (act === 'reorder') { od.key = newKey(); od.done = null; drawInfo(od.profile || {}); return; }
+  if (act === 'close') { sec().hidden = true; od = null; drawBenefit(); return; }
+  if (act === 'back') { od.key = newKey(); od.sent = null; drawInfo(od.profile); drawBenefit(); return; }
+  if (act === 'reorder') { od.key = newKey(); od.done = od.got = od.sent = null; drawInfo(od.profile || {}); drawBenefit(); return; }
   if (act === 'saveprofile') {
     var sp = profile(); busy(btn, true);
-    post('api/profile', sp).then(function (d) {
+    flushBenefit().then(function () { return post('api/profile', sp); }).then(function (d) {
       busy(btn, false);
       if (!d.ok) { drawInfo(sp, d.fields, MSG[d.code] || d.detail); return; }
       drawInfo(d.profile || sp, [], null, '내 피클에 저장했어요. 다음 주문에 채워 둘게요.');
@@ -611,11 +670,12 @@ function orderAct(act, btn) {
     var p = act === 'send' ? profile() : od.profile;
     var save = act === 'send' ? document.getElementById('o_save').checked : false;
     busy(btn, true);
-    post('api/verify/start', Object.assign({ save: save }, p)).then(function (d) {
+    flushBenefit().then(function () { return post('api/verify/start', Object.assign({ save: save }, p)); }).then(function (d) {
       busy(btn, false);
       if (!d.ok) { drawInfo(p, d.fields, MSG[d.code] || d.detail); return; }
       if (od.profile && od.profile.email !== p.email) { od.key = newKey(); }
-      od.profile = p; od.profile.email = d.email || p.email; drawCode();
+      od.profile = p; od.profile.email = d.email || p.email;
+      od.sent = typeof d.benefit_code === 'string' ? d.benefit_code : ''; drawCode(); drawBenefit();
     }).catch(function () { busy(btn, false); drawInfo(p, [], MSG.network); });
     return;
   }
@@ -623,6 +683,7 @@ function orderAct(act, btn) {
     busy(btn, true); btn.textContent = '만드는 중…';
     post('api/order', { offer_id: od.offer.offer_id, name: od.offer.name, query: od.query, profile: od.profile,
       code: document.getElementById('o_code').value, idempotency_key: od.key }).then(function (d) {
+      if (d.benefit) od.got = d.benefit;
       if (!d.ok) {
         if (d.code === 'invalid_field') { drawInfo(od.profile, d.fields, MSG.invalid_field); return; }
         if (d.code === 'order_unknown') { drawUnknown(); return; }
@@ -632,6 +693,10 @@ function orderAct(act, btn) {
     }).catch(function () { drawUnknown(); });
   }
 }
+drawBenefit();
+fetch('api/benefit').then(function (r) { return r.json(); }).then(function (d) {
+  if (d && d.ok && typeof d.code === 'string' && d.code) { benefit.code = d.code; drawBenefit(); }
+}).catch(function () {});
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   var q = document.getElementById('q').value.trim();

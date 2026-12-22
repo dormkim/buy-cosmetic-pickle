@@ -11,6 +11,7 @@ import os
 import re
 import urllib.error
 import time
+import unicodedata
 import urllib.request
 import uuid
 
@@ -372,10 +373,10 @@ def last_picks():
 CONTRACT = {
     "search_offers": ("q",),
     "get_offer": ("offer_id",),
-    "request_email_verification": ("email",),
+    "request_email_verification": ("email", "benefit_code"),
     "confirm_email_verification": ("email", "code"),
     "create_order": ("idempotency_key", "buyer_token", "name", "phone", "email", "address1",
-                     "items", "postal_code", "address2", "q_request"),
+                     "items", "postal_code", "address2", "q_request", "benefit_code"),
 }
 
 
@@ -507,6 +508,119 @@ def save_profile(p):
     write_private(PROFILE, p)
 
 
+# ---------------------------------------------------------------- 혜택 코드(선택)
+# 바이코스메틱 주소에 실린 10자 코드. 이메일 인증 요청과 주문의 benefit_code 칸에 그대로 싣는다.
+# 꼴은 서버(benefit-code.ts)와 같다: I · L · O · U 를 뺀 영문 · 숫자 9자 + 확인 글자 1자(앞 9자를 32진수로 읽어 37 로 나눈 나머지).
+# 코드는 요청 본문으로만 받고(주소에 실으면 접속 로그에 남는다), 오류 글에도 적지 않는다.
+BENEFIT_FILE = os.path.join(DATA_DIR, "benefit.json")
+BENEFIT_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+BENEFIT_TEXT_MAX = 2000
+BENEFIT_HELP = "혜택 코드를 찾지 못했어요. 영문 · 숫자 10자 코드나 받은 주소를 그대로 붙여 주세요. 코드 없이도 그대로 진행돼요."
+_TEN = r"(?<![0-9A-Za-z])([0-9A-Za-z]{10})(?![0-9A-Za-z])"
+BENEFIT_ADDRESS = re.compile(r"(?:https?://)?((?:[0-9A-Za-z-]+\.)+[A-Za-z]{2,}(?::\d+)?)?([/?][^\s\"'<>]*)")
+# 경로의 코드가 쿼리보다, promo 가 옛 이름 c 보다 먼저다(회사 결정 409).
+BENEFIT_PLACES = [re.compile(p) for p in (r"^/promo/" + _TEN, r"^/onboarding/[^/?#]+/" + _TEN,
+                                          r"^[^#]*[?&]promo=" + _TEN, r"^[^#]*[?&]c=" + _TEN)]
+
+
+def benefit_shape(code):
+    """발급 꼴의 코드인가(알파벳 10자 + 확인 글자)."""
+    if not isinstance(code, str) or len(code) != 10 or any(c not in BENEFIT_ALPHABET for c in code):
+        return False
+    value = 0
+    for c in code[:9]:
+        value = (value * 32 + BENEFIT_ALPHABET.index(c)) % 37
+    return value == BENEFIT_ALPHABET.index(code[9])
+
+
+def read_benefit_code(raw):
+    """붙여 넣은 글에서 혜택 코드를 찾는다(코드만 · 바이코스메틱 주소 · 그 주소가 든 문장). 없으면 빈 글자."""
+    if not isinstance(raw, str):
+        return ""
+    s = unicodedata.normalize("NFKC", raw[:BENEFIT_TEXT_MAX])
+    s = "".join(c for c in s if unicodedata.category(c) != "Cf")  # 복사할 때 딸려 온 보이지 않는 글자
+    # 1. 코드만: 손으로 옮겨 적을 때 생기는 칸 · 하이픈 · 소문자 · 헷갈리는 글자(I · L → 1, O → 0)를 바로잡는다.
+    typed = re.sub(r"[\s-]", "", s).upper().translate(str.maketrans("ILO", "110"))
+    if benefit_shape(typed):
+        return typed
+    # 2. 주소 속 코드: 바이코스메틱 주소(또는 앞을 뺀 경로)만 본다.
+    for host, rest in BENEFIT_ADDRESS.findall(s):
+        host = host.lower().split(":")[0]
+        if host and host != "buy-cosmetic.com" and not host.endswith(".buy-cosmetic.com"):
+            continue
+        for place in BENEFIT_PLACES:
+            m = place.search(rest)
+            if m and benefit_shape(m.group(1).upper()):
+                return m.group(1).upper()
+    # 3. 문장 속에 따로 적힌 코드("혜택 코드: …"). 도메인이 있는 주소는 이미 봤으니 뺀다.
+    for word in re.findall(_TEN, BENEFIT_ADDRESS.sub(lambda m: " " if m.group(1) else m.group(0), s)):
+        if benefit_shape(word.upper()):
+            return word.upper()
+    return ""
+
+
+def load_benefit():
+    try:
+        d = json.load(open(BENEFIT_FILE, encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    code = _obj(d).get("code")
+    return code if benefit_shape(code) else ""
+
+
+def with_benefit(args):
+    """저장한 혜택 코드가 있으면 도구 인자에 싣는다. 없으면 칸 자체를 보내지 않는다."""
+    code = load_benefit()
+    return {**args, "benefit_code": code} if code else args
+
+
+def benefit_result(got):
+    """인증 결과에서 화면에 보여 줄 것만 고른다: 발급된 쿠폰(coupons_issued)의 율 · 기한과 화면용 묶음(display).
+    아는 칸이 없거나 꼴이 다르면 None(화면은 아무것도 그리지 않는다)."""
+    got, out = _obj(got), {}
+    rows = got.get("coupons_issued")
+    coupons = []
+    for row in rows if isinstance(rows, list) else []:
+        percent = num(_obj(row).get("percent"))
+        if percent is not None and 1 <= percent <= 99:
+            coupons.append({"percent": percent, "available_until": text(row.get("available_until"), 40)})
+    if coupons:
+        out["coupons"] = coupons[:5]
+    shown = display(got.get("display"))
+    if shown:
+        out["display"] = shown
+    return out or None
+
+
+@app.get("/api/benefit")
+def get_benefit():
+    return jsonify(ok=True, code=load_benefit())
+
+
+@app.post("/api/benefit")
+def put_benefit():
+    """붙여 넣은 글에서 코드를 읽어 저장한다. 읽지 못하면 앞서 저장한 코드는 그대로 둔다. 바이코스메틱을 부르지 않는다."""
+    code = read_benefit_code(_obj(request.get_json(silent=True)).get("text"))
+    if not code:
+        return jsonify(ok=False, code="benefit_unreadable", detail=BENEFIT_HELP), 400
+    try:
+        write_private(BENEFIT_FILE, {"code": code})
+    except OSError:
+        return jsonify(ok=False, code="not_saved", detail="혜택 코드를 저장하지 못했어요. 잠시 뒤 다시 넣어 주세요."), 500
+    return jsonify(ok=True, code=code)
+
+
+@app.post("/api/benefit/clear")
+def clear_benefit():
+    try:
+        os.remove(BENEFIT_FILE)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return jsonify(ok=False, code="not_saved", detail="혜택 코드를 지우지 못했어요. 잠시 뒤 다시 눌러 주세요."), 500
+    return jsonify(ok=True, code="")
+
+
 def remember(item):
     try:
         old = json.load(open(PICKS, encoding="utf-8"))
@@ -515,9 +629,9 @@ def remember(item):
     write_private(PICKS, ([item] + old)[:5])
 
 
-def fail(e, status=502):
+def fail(e, status=502, **extra):
     if isinstance(e, McpError):
-        return jsonify(ok=False, code=e.code, detail=str(e),
+        return jsonify(ok=False, code=e.code, detail=str(e), **extra,
                        fields=e.data.get("fields"), retry_after_seconds=e.data.get("retry_after_seconds")), 422
     return jsonify(ok=False, code="network", detail=f"바이코스메틱에 연결하지 못했어요 ({type(e).__name__})"), status
 
@@ -560,11 +674,12 @@ def verify_start():
             os.remove(PROFILE)
         except FileNotFoundError:
             pass
+    args = with_benefit({"email": p["email"]})
     try:
-        call_tool("request_email_verification", {"email": p["email"]})
+        call_tool("request_email_verification", args)
     except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
         return fail(e)
-    return jsonify(ok=True, email=p["email"])
+    return jsonify(ok=True, email=p["email"], benefit_code=args.get("benefit_code", ""))
 
 
 @app.post("/api/order")
@@ -585,6 +700,7 @@ def order():
     for k in [k for k, t in TOKENS.items() if time.time() - t[2] > TOKEN_TTL]:
         TOKENS.pop(k, None)  # 다 된 토큰은 메모리에도 남기지 않는다
     tok = TOKENS.get(ikey)
+    seen = {}  # 이번 인증에서 받은 쿠폰 · 프로모션 결과. 주문서가 실패해도 화면에 보여 준다(인증은 이미 끝났다).
     # 코드가 오면 늘 코드로 새로 인증한다. 코드 없이 쓰는 토큰은 같은 주문(같은 키 · 같은 이메일)의 재시도뿐이다.
     if len(code) == 8 or not tok or tok[1] != email or time.time() - tok[2] > TOKEN_TTL:
         if len(code) != 8:
@@ -595,6 +711,8 @@ def order():
         except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
             return fail(e)
         TOKENS[ikey] = tok
+        if benefit_result(got):
+            seen = {"benefit": benefit_result(got)}
     query = str(d.get("query", "")).strip()[:100]
     args = {"idempotency_key": ikey, "buyer_token": tok[0],
             "name": p["name"], "phone": p["phone"], "email": p["email"], "address1": p["address1"],
@@ -605,13 +723,13 @@ def order():
     if query:
         args["q_request"] = f"피클 미니앱에서 '{query}'(으)로 검색해 이 상품을 골랐습니다."
     try:
-        o = call_tool("create_order", args)
+        o = call_tool("create_order", with_benefit(args))
     except (urllib.error.URLError, OSError, McpError, ValueError, KeyError) as e:
         if isinstance(e, McpError) and e.code in AUTH_ERRORS:
             TOKENS.pop(ikey, None)
         if not isinstance(e, McpError):  # 답을 못 받았을 뿐 주문은 만들어졌을 수 있다. 실패라고 말해 또 주문하게 하지 않는다.
-            return jsonify(ok=False, code="order_unknown", idempotency_key=ikey), 502
-        return fail(e)
+            return jsonify(ok=False, code="order_unknown", idempotency_key=ikey, **seen), 502
+        return fail(e, **seen)
     # 여기부터는 주문이 이미 만들어졌다. 응답 꼴이 달라도 오류를 내지 않는다(0.8.2 까지 total 을 묶음으로 읽다가 만들어진 주문을 실패로 보였다).
     o = _obj(o)
     total = next((v for v in (o.get("total"), _obj(o.get("quote")).get("total_minor")) if isinstance(v, int) and not isinstance(v, bool)), None)
@@ -627,4 +745,4 @@ def order():
                       "order_no": out["order_no"], "link": out["payment_url"]})
         except OSError:
             pass
-    return jsonify(ok=True, order=out)
+    return jsonify(ok=True, order=out, **seen)

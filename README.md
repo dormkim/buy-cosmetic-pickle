@@ -58,6 +58,7 @@ Rules for the agent:
 - **Plain words, not field names:** never show the user internal field names such as `q_request`, `buyer_token`, `idempotency_key` or `address1`. Say what they mean in Korean, e.g. "요청한 내용", "받는 분 주소".
 - **Contacts:** never invent the recipient's e-mail address, phone number or address, and never make one by changing a previous order's details (e.g. adding `+test` to an e-mail). If you need one, always ask the user.
 - **Expired payment link:** a payment link that has expired cannot be reopened; getting a new one creates a new order. Tell the user to press **새로 주문하기** in the mini app screen.
+- **Benefit code:** the user pastes their benefit code (혜택 코드) in the mini app screen. Never call `POST /api/benefit` or `POST /api/benefit/clear` yourself, never make up a code, and never promise a coupon: only buy-cosmetic.com decides whether one is issued.
 - Do not declare schedules for this app unless the user asks.
 
 ## 무엇을 하고, 무엇을 안 하나
@@ -68,6 +69,14 @@ Rules for the agent:
 | 상품을 누르면 바이코스메틱 상품 화면 열기(어디서 왔는지 알 수 있게 `utm_source=pickle` 표시를 붙임) | 인증 토큰을 파일에 저장하기 |
 | 주문하기: 이메일 8자리 코드 확인 → 주문서 만들기 → 결제 화면 주소 보여 주기 | 다른 사이트로 데이터 보내기 |
 | 받는 분 정보를 내 피클 컴퓨터에만 저장해 다음 주문에 채워 두기(끌 수 있음) | |
+
+### 혜택 코드(선택)
+
+받은 혜택 코드(영문 · 숫자 10자)나 그 코드가 든 바이코스메틱 주소 · 문장을 붙여 넣으면 코드를 읽어 둡니다.
+- `/promo/<코드>` · `/onboarding/<이름>/<코드>` · `?promo=<코드>` · `?c=<코드>` 주소를 읽습니다(다른 사이트 주소는 보지 않음).
+- 이메일 인증 요청과 주문 요청 두 가지에만 `benefit_code`로 싣습니다. 코드가 없으면 `benefit_code` 항목 자체를 보내지 않습니다.
+- 피클이 준 저장 폴더의 `benefit.json`(나만 읽는 파일)에 코드만 저장하고, 화면의 **지우기**로 지웁니다. 로그에는 남기지 않습니다.
+- 쿠폰이 있는지는 바이코스메틱이 이메일 인증 때 정합니다. 인증 결과에 쿠폰(`coupons_issued`)이나 화면용 묶음(`display`)이 있을 때만 화면에 보이고, 없으면 아무것도 보이지 않습니다.
 
 백엔드가 접속하는 주소는 `https://buy-cosmetic.com/api/mcp`와 상품 사진(`https://buy-cosmetic.com/img/…`)뿐입니다. 미니앱 화면은 외부 이미지를 직접 못 불러서, 사진은 백엔드 `/api/img`가 대신 받아 줍니다(바이코스메틱 사진 주소만, 300KB까지).
 단계를 세려고, 화면을 열 때마다 새로 만드는 무작위 번호 8자리를 요청의 User-Agent 끝(`s/…`)에 붙입니다. 사람 정보가 아니고 저장하지 않으며, 화면을 다시 열면 바뀝니다.
@@ -113,6 +122,8 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 브라우저에서 `http://localhost:8791`을 열면 같은 화면이 나옵니다.
 
 ## 변경 기록
+
+- 다음 버전(아직 내지 않음) — 혜택 코드를 넣어 두면 이메일 인증과 주문할 때 바이코스메틱에 같이 보냅니다. 받은 주소나 문장을 통째로 붙여도 됩니다.
 
 - 0.8.4 — 결제 링크를 받으려면 채팅에 무엇이라고 말하면 되는지 크게 보여 주고, "주문 확인 열기"를 더했습니다.
 
