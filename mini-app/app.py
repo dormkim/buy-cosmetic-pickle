@@ -18,7 +18,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 MCP_URL = "https://buy-cosmetic.com/api/mcp"
 SITE = "https://buy-cosmetic.com"
-UA = "buy-cosmetic-pickle-miniapp/0.7"
+UA = "buy-cosmetic-pickle-miniapp/0.8"
 UA_SUFFIX = os.environ.get("MINIAPP_UA_SUFFIX", "").strip()
 SESSION = re.compile(r"^[a-f0-9]{8}$")
 
@@ -261,10 +261,8 @@ def index():
 @app.get("/api/search")
 def search():
     q = (request.args.get("q") or "").strip()[:200]
-    if not q:
-        return jsonify(ok=False, detail="찾을 낱말을 넣어 주세요"), 400
     try:
-        args = {"q": q}
+        args = {"q": q} if q else {}  # 낱말이 없으면 몰의 첫 목록(첫 화면)
         if request.args.get("list") == "coupang":
             args["list"] = "coupang"
         data = call_tool("search_offers", args)

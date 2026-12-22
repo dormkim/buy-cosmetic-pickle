@@ -95,7 +95,10 @@ def run(m):
     r = c.get("/api/search", query_string={"q": "zzqx없는상품이름"})
     d = r.get_json() or {}
     add("S8", "없는 상품 검색", "pass" if r.status_code == 200 and d.get("ok") else "fail", f"{len(d.get('offers') or [])}개")
-    add("S9", "빈 검색어는 막음", "pass" if c.get("/api/search?q=").status_code == 400 else "fail")
+    r = c.get("/api/search?q=")
+    n = len((r.get_json() or {}).get("offers") or [])
+    # 첫 화면은 낱말 없이 몰의 첫 목록을 그린다. 0개면 처음 여는 사람이 빈 화면을 본다.
+    add("S9", "첫 화면 목록(낱말 없음)", "fail" if r.status_code != 200 else "pass" if n else "warn", f"{n}개")
     add("S10", "틀린 상품 번호는 막음", "pass" if c.get("/api/offer?id=../x").status_code == 400 else "fail")
 
     if first:

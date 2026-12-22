@@ -192,13 +192,18 @@ def test_comparison_card(mod):
                                         json.dumps(item) + "]); console.log(el.innerHTML)"], text=True)
     assert "20,000원" in card(old) and "확인" not in card(old)
     html = card(new)
-    for label in ["<th>올영</th>", ">20,000원</td>", "<th>쿠팡</th>", ">21,500원</td>", "<th>여기</th><td>요청 내용 적으면</td><td class=\"n\">18,000원</td>", "올영 2위", "쿠팡 3위",
+    for label in ["<th>올리브영</th>", ">20,000원</td>", "<th>쿠팡</th>", ">21,500원</td>", "<th>바이코스메틱</th><td>요청 내용 적으면</td><td class=\"n\">18,000원</td>", "올리브영 2위", "쿠팡 3위",
                   "★ 4.7", "리뷰 120개", "50ml", "10ml당 3,600원", "확인"]:
         assert label in html
     assert "싸요" not in html  # 비교 판정 말 없이 가격만 나열
     assert "<a " not in html.split('class="linkbox"')[0]  # 판매처 이름은 링크가 아니다(링크는 우리 상품 단추뿐)
-    assert "<th>여기</th>" not in card(dict(new, available=False))  # 품절이면 우리 가격 줄 없음
-    assert "<th>여기</th>" not in card(dict(new, discount_price=None))
+    assert "<th>바이코스메틱</th>" not in card(dict(new, available=False))  # 품절이면 우리 가격 줄 없음
+    assert "<th>바이코스메틱</th>" not in card(dict(new, discount_price=None))
+    # 결론 한 줄: 가장 낮은 판매처와의 차이. 우리가 높으면 높다고 적는다. 품절이면 적지 않는다.
+    assert "올리브영보다 2,000원 낮아요" in html and html.count("확인</p>") == 1
+    assert "올리브영보다 1,000원 높아요" in card(dict(new, discount_price=21000))
+    assert "올리브영과 같은 가격" in card(dict(new, discount_price=20000))
+    assert 'class="diff"' not in card(dict(new, available=False)) and 'class="diff"' not in card(old)
     assert "위" not in card(old) and "10ml당" not in card(old)
 
 

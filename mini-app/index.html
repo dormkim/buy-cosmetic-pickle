@@ -26,6 +26,7 @@
   --pri:#ececf0;--pri-fg:#141416;--pri-soft:#26272b;
 }}
 *{box-sizing:border-box}
+[hidden]{display:none!important}  /* 단추의 display 가 hidden 을 이기지 않게 */
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs)/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
 h1{font-size:var(--fs-xl);font-weight:800;letter-spacing:-.02em;margin:4px 0 2px}
@@ -53,6 +54,10 @@ li img{width:84px;height:84px;object-fit:cover;border-radius:var(--r);flex:none;
 .chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
 .rank{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--soft);border:1px solid var(--line);font-size:var(--fs-xs);font-weight:600}
 .facts{font-size:var(--fs-sm);margin-top:4px}
+.diff{font-size:var(--fs-sm);font-weight:600;margin-top:6px}
+.diff .cond{color:var(--muted);font-weight:400;font-size:var(--fs-xs)}
+.cmpwhen{color:var(--muted);font-size:var(--fs-xs);margin:4px 0 0}
+.row button.look{min-height:44px}
 table.cmp,table.disp{border-collapse:collapse;margin-top:6px;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;width:100%}
 table.cmp th,table.cmp td,table.disp th,table.disp td{border-top:1px solid var(--line);padding:4px 6px 4px 0;text-align:left;font-weight:400}
 table.cmp th,table.disp th{color:var(--muted);white-space:nowrap;padding-right:10px}table.cmp td.n{text-align:right;font-weight:600;white-space:nowrap}
@@ -92,7 +97,7 @@ table.disp td{overflow-wrap:anywhere}table.disp b{font-weight:700;color:var(--fg
   <li><b>buy-cosmetic.com에만 연결해요.</b> 코드는 GitHub에 공개돼 있어요.</li>
 </ul>
 <form id="f">
-  <input id="q" name="q" placeholder="예: 선크림, 토리든, 마데카크림" autocomplete="off" enterkeyhint="search" maxlength="200">
+  <input id="q" name="q" placeholder="예: 선크림, 토리든, 수분크림" autocomplete="off" enterkeyhint="search" maxlength="200">
   <button id="b" type="submit">찾기</button>
 </form>
 <div id="s" class="status" role="status" aria-live="polite"></div>
@@ -110,7 +115,7 @@ window.fetch = function (url, opt) {
   opt = opt || {}; var h = new Headers(opt.headers || {}); h.set('X-BC-Session', SID); opt.headers = h; return _fetch(url, opt);
 };
 // 몰이 문구를 주지 않을 때 쓰는 기본값. 몰 쪽 칸 이름은 app.py 의 UI_TEXT_KEYS 한 곳에 있다(백엔드가 ui.search_examples · ui.notice 로 바꿔 준다).
-var UI_DEFAULTS = { search_examples: ['선크림', '토리든', '마데카크림'],
+var UI_DEFAULTS = { search_examples: ['선크림', '토리든', '수분크림'],
   notice: '할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요.' };
 var won = function (n) { return typeof n === 'number' && isFinite(n) ? n.toLocaleString('ko-KR') + '원' : ''; };
 // 피클은 사람이 직접 누른 진짜 <a href="https://…"> 만 앱으로 넘긴다. 그래서 링크는 모두 https 절대 주소의 <a> 로만 만든다(2048자 이하).
@@ -140,7 +145,7 @@ function ago(iso) {
   if (!iso) return '';
   var t = new Date(iso).getTime(); if (!isFinite(t)) return '';
   var m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  return m < 60 ? m + '분 전 확인' : Math.round(m / 60) + '시간 전 확인';
+  return m < 60 ? m + '분 전 확인' : m < 48 * 60 ? Math.round(m / 60) + '시간 전 확인' : Math.round(m / 1440) + '일 전 확인';
 }
 var last = [];
 // 링크 한 덩어리: 진짜 <a href> 단추 + 주소 글자(선택 가능) + 안 열릴 때 한 줄.
@@ -159,13 +164,14 @@ function remember(i) {
     body: JSON.stringify({ offer_id: o.offer_id, name: o.name }) }).catch(function () {});
 }
 document.addEventListener('click', function (e) {
-  var t = e.target && e.target.closest ? e.target.closest('[data-i],[data-buy],[data-act]') : e.target;
+  var t = e.target && e.target.closest ? e.target.closest('[data-i],[data-buy],[data-look],[data-act]') : e.target;
   if (!t || !t.dataset) return;
   if (t.dataset.i != null) { remember(Number(t.dataset.i)); return; }  // 링크는 막지 않고 그대로 열리게 둔다
   if (t.dataset.buy != null) { remember(Number(t.dataset.buy)); startOrder(Number(t.dataset.buy)); return; }
+  if (t.dataset.look != null) { lookPrices(Number(t.dataset.look), t); return; }
   if (t.dataset.act) { orderAct(t.dataset.act, t); }
 });
-var SOURCE_NAMES = { oliveyoung: '올영', coupang: '쿠팡' };
+var SOURCE_NAMES = { oliveyoung: '올리브영', coupang: '쿠팡' };
 // 몰 표시 규격 v1(display): {version: 1, rows: [{label, value, emphasis?}]} 최대 8줄. 백엔드가 꼴 · 값을 걸러 주고, 화면도 꼴을 다시 본다.
 // 글자만 그린다(링크 · 그림 · html 없음). 강조는 굵게만 — 강조색은 할인에만 쓴다.
 function displayRows(d) {
@@ -179,8 +185,8 @@ function displayRows(d) {
   return rows.length ? '<table class="disp"><tbody>' + rows.join('') + '</tbody></table>' : '';
 }
 // 몰이 준 비교 값을 그린다. 값이 없는 줄은 아예 만들지 않는다(숨김). 판매처 이름은 링크 없이 글자로만.
-function comparison(o) {
-  var out = '', badges = [], rows = [];
+function comparison(o, i) {
+  var out = '', badges = [], rows = [], sold = [], when = [];
   var ranks = o.ranks && typeof o.ranks === 'object' ? o.ranks : {};
   Object.keys(ranks).forEach(function (k) {
     var rank = ranks[k];
@@ -189,11 +195,19 @@ function comparison(o) {
   (Array.isArray(o.source_prices) ? o.source_prices : []).forEach(function (row) {
     if (!row || row.available === false || !Number.isFinite(row.price_minor)) return;
     var name = SOURCE_NAMES[row.source]; if (!name) return;
-    rows.push('<tr><th>' + esc(name) + '</th>' +
-      '<td>' + (row.checked_at ? esc(kst(row.checked_at)) + ' 확인' : '') + '</td><td class="n">' + won(row.price_minor) + '</td></tr>');
+    sold.push({ name: name, price: row.price_minor });
+    if (row.checked_at) when.push(new Date(row.checked_at).getTime());
+    rows.push('<tr><th>' + esc(name) + '</th><td></td><td class="n">' + won(row.price_minor) + '</td></tr>');
   });
-  if (rows.length && o.available && Number.isFinite(o.discount_price))
-    rows.push('<tr><th>여기</th><td>요청 내용 적으면</td><td class="n">' + won(o.discount_price) + '</td></tr>');
+  var ours = o.available && Number.isFinite(o.discount_price);
+  if (rows.length && ours)
+    rows.push('<tr><th>바이코스메틱</th><td>요청 내용 적으면</td><td class="n">' + won(o.discount_price) + '</td></tr>');
+  // 결론 한 줄: 가장 낮은 판매처와의 차이를 있는 그대로(우리가 높아도) 적는다. 값이 하나라도 없으면 적지 않는다.
+  if (sold.length && ours) {
+    var low = sold.reduce(function (a, b) { return b.price < a.price ? b : a; }), gap = low.price - o.discount_price;
+    var names = sold.filter(function (x) { return x.price === low.price; }).map(function (x) { return x.name; }).join(' · ');
+    out += '<div class="diff">' + esc(names) + (gap === 0 ? '과 같은 가격' : '보다 ' + won(Math.abs(gap)) + (gap > 0 ? ' 낮아요' : ' 높아요')) + ' <span class="cond">요청 내용 적으면</span></div>';
+  }
   if (badges.length) out += '<div class="chips">' + badges.join('') + '</div>';
   var volume = typeof o.volume === 'string' ? o.volume :
     (o.volume && Number.isFinite(o.volume.total) && typeof o.volume.unit === 'string' ? o.volume.total + o.volume.unit : '');
@@ -204,6 +218,12 @@ function comparison(o) {
     facts.push('★ ' + o.rating.score + ' · 리뷰 ' + o.rating.count.toLocaleString('ko-KR') + '개');
   if (facts.length) out += '<div class="facts">' + facts.join(' · ') + '</div>';
   if (rows.length) out += '<table class="cmp"><tbody>' + rows.join('') + '</tbody></table>';
+  // 확인 시각은 줄마다 말고 한 번만, 가장 오래된 값으로.
+  when = when.filter(isFinite);
+  if (when.length) out += '<p class="cmpwhen">판매처 가격 ' + ago(new Date(Math.min.apply(null, when)).toISOString()) + '</p>';
+  // 몰이 목록에서 판매처 가격을 빼고 상세에만 주는 경우: 누른 상품 하나만 상세를 부른다(목록 전부를 부르지 않는다).
+  if (i != null && !o.compared && !Array.isArray(o.source_prices) && (badges.length || o.unit_price))
+    out += '<div class="row"><button type="button" class="btn2 look" data-look="' + i + '">판매처 가격 보기</button></div>';
   return out + displayRows(o.display);
 }
 function render(items) {
@@ -218,11 +238,21 @@ function render(items) {
     return '<li>' + (o.image ? '<img src="api/img?u=' + encodeURIComponent(o.image) + '" alt="" loading="lazy">' : '<img alt="">') +
       '<div class="info">' + (o.brand ? '<div class="brand">' + esc(o.brand) + '</div>' : '') + '<div class="name">' + esc(o.name) + '</div>' +
       '<div class="price">' + (o.available ? price : '<span class="sold">지금은 살 수 없어요</span>') + '</div>' +
-      comparison(o) + (when ? '<div class="meta">' + when + '</div>' : '') +
+      comparison(o, i) + (when ? '<div class="meta">' + when + '</div>' : '') +
       (o.available ? '<div class="row"><button type="button" class="buy" data-buy="' + i + '">주문하기</button></div>' : '') +
       linkBlock(o.link, '바이코스메틱에서 보기', '방금 고른 상품 링크 보내 줘', ' data-i="' + i + '"', 'btn2') +
       '</div></li>';
   }).join('');
+}
+function lookPrices(i, b) {
+  var o = last[i], list = last; if (!o) return;
+  b.disabled = true; b.textContent = '확인하고 있어요…';
+  fetch('api/offer?id=' + encodeURIComponent(o.offer_id)).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d.ok) throw new Error('offer');
+    if (last !== list) return;  // 그 사이 다른 검색을 했으면 버린다
+    d.offer.compared = true; list[i] = d.offer; render(list);
+    if (!Array.isArray(d.offer.source_prices)) setStatus('이 상품은 판매처 가격이 없어요.');
+  }).catch(function () { b.disabled = false; b.textContent = '다시 확인하기'; });
 }
 var ranking = document.getElementById('ranking');
 fetch('api/search-options').then(function (r) { return r.json(); }).then(function (options) {
@@ -234,16 +264,19 @@ ranking.addEventListener('click', function () {
   if (q) search(q, true);
   else document.getElementById('q').focus();
 });
+var searchNo = 0;
 function search(q, ranked) {
-  var b = document.getElementById('b'); ranking.disabled = b.disabled = true; setStatus('찾는 중이에요…');
+  var mine = ++searchNo, b = document.getElementById('b'); ranking.disabled = b.disabled = true; setStatus('찾는 중이에요…');
   fetch('api/search?q=' + encodeURIComponent(q) + (ranked ? '&list=coupang' : '')).then(function (r) { return r.json(); }).then(function (d) {
+    if (mine !== searchNo) return;  // 늦게 온 앞 검색 결과는 버린다
     ranking.disabled = b.disabled = false;
     if (d.ui && Object.keys(d.ui).length) applyUi(d.ui);
     if (!d.ok) { setStatus(d.detail || '찾지 못했어요', true); render([]); return; }
     if (!d.offers.length) { setStatus('맞는 상품이 없어요. 브랜드나 상품 이름으로 찾아 주세요.'); render([]); return; }
+    if (!q) { setStatus('바이코스메틱 상품 ' + d.offers.length + '개를 먼저 보여 드려요. 찾는 상품이 있으면 위에 적어 주세요.'); render(d.offers); return; }
     setStatus(d.offers.length + '개' + (d.query_match === 'all' ? '' : ' (낱말 일부만 맞은 결과 포함)'));
     render(d.offers);
-  }).catch(function () { ranking.disabled = b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
+  }).catch(function () { if (mine !== searchNo) return; ranking.disabled = b.disabled = false; setStatus('연결하지 못했어요. 인터넷이 막힌 환경일 수 있어요.', true); render([]); });
 }
 // ---- 주문서까지 (v2). 카드 값은 여기서 받지 않는다.
 var od = null; // { offer, query, key, step }
@@ -355,11 +388,11 @@ function orderAct(act, btn) {
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   var q = document.getElementById('q').value.trim();
-  if (!q) { setStatus('찾을 낱말을 넣어 주세요', true); return; }
-  try { localStorage.setItem(key, q); } catch (_) {}
+  try { if (q) localStorage.setItem(key, q); else localStorage.removeItem(key); } catch (_) {}
   search(q);
 });
 try { var lastQ = localStorage.getItem(key); if (lastQ) { document.getElementById('q').value = lastQ; } } catch (_) {}
+search((document.getElementById('q').value || '').trim());  // 첫 화면을 비워 두지 않는다: 지난 검색어, 없으면 몰의 첫 목록
 </script>
 </body>
 </html>

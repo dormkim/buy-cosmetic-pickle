@@ -17,7 +17,7 @@ def app_with(offers_for, offer_extra=None):
 
     def fake(name, args):
         if name == "search_offers":
-            return {"ok": True, "offers": offers_for(args["q"])}
+            return {"ok": True, "offers": offers_for(args.get("q", ""))}
         if name == "get_offer":
             return {**OFFER, **(offer_extra or {})}
         raise AssertionError(name)
@@ -43,7 +43,7 @@ def test_all_good_shop():
 
 
 def test_empty_example_word_is_warn_not_fail():
-    st = by_id(scn.run(app_with(lambda q: [] if q in ("마데카크림",) or "zzqx" in q else [OFFER])))
+    st = by_id(scn.run(app_with(lambda q: [] if q in ("수분크림",) or "zzqx" in q else [OFFER])))
     assert st["S3"] == "warn" and "fail" not in st.values()
 
 

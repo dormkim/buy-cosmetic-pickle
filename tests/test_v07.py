@@ -271,7 +271,7 @@ def test_seller_names_are_text_not_links():
                      source_prices=[{"source": "oliveyoung", "price_minor": 21000, "url": "https://www.oliveyoung.co.kr/x"},
                                     {"source": "coupang", "price_minor": 21500, "url": "https://www.coupang.com/x"}]))
     table = html.split('<table class="cmp">')[1].split("</table>")[0]
-    assert "<th>올영</th>" in table and "<th>쿠팡</th>" in table
+    assert "<th>올리브영</th>" in table and "<th>쿠팡</th>" in table
     assert "<a " not in table and "oliveyoung.co.kr" not in html and "coupang.com" not in html
 
 
@@ -284,7 +284,7 @@ def test_card_hides_rows_without_values():
     full = card(dict(BASE, price=20000, discount_price=18000, discount_percent=10, checked_at="2026-12-22T00:00:00Z",
                      ranks={"oliveyoung": 2}, rating={"score": 4.5, "count": 3}, volume="50ml",
                      source_prices=[{"source": "coupang", "price_minor": 21500}]))
-    for present in ('class="chips"', "올영 2위", 'class="facts"', "★ 4.5", "50ml", 'class="cmp"', "<th>쿠팡</th>", 'class="meta"'):
+    for present in ('class="chips"', "올리브영 2위", 'class="facts"', "★ 4.5", "50ml", 'class="cmp"', "<th>쿠팡</th>", 'class="meta"'):
         assert present in full, present
 
 
@@ -306,7 +306,7 @@ def test_scenario_m1_passes_once_mall_ships_compare_fields(monkeypatch):
 def test_ui_text_defaults_when_mall_sends_nothing():
     out = js("applyUi({}); console.log(JSON.stringify([els.q.placeholder, els.note.textContent]))")
     placeholder, note = json.loads(out)
-    assert placeholder == "예: 선크림, 토리든, 마데카크림"
+    assert placeholder == "예: 선크림, 토리든, 수분크림"
     assert note == "할인가는 요청한 내용을 적은 주문에 붙는 10% 기준이에요."
     # 화면 HTML 의 기본 문구와 스크립트 기본값이 같아야 시나리오(placeholder_words)와 어긋나지 않는다
     assert f'placeholder="{placeholder}"' in HTML and f">{note}</p>" in HTML
@@ -423,18 +423,18 @@ def test_screen_has_profile_only_save_button():
 
 # ---------------------------------------------------------------- 판 · 문서
 
-def test_version_is_07_and_compat_keeps_shape(mod, monkeypatch):
-    assert mod.UA == "buy-cosmetic-pickle-miniapp/0.7"
+def test_version_is_08_and_compat_keeps_shape(mod, monkeypatch):
+    assert mod.UA == "buy-cosmetic-pickle-miniapp/0.8"
     monkeypatch.setattr(mod, "list_tools", lambda: [])
     d = mod.app.test_client().get("/api/compat").get_json()
-    assert d["version"] == "0.7" and set(d["compat"]) >= {"ok", "problems"}
+    assert d["version"] == "0.8" and set(d["compat"]) >= {"ok", "problems"}
 
 
 def test_readme_agent_rules_for_field_names_and_contacts():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "q_request" in readme and "요청한 내용" in readme
     assert re.search(r"[Nn]ever (invent|make up).*(e-?mail|contact)", readme)
-    assert "0.7" in readme and "2026-12-22" in readme
+    assert "0.8" in readme and "2026-12-22" in readme
 
 
 # ---------------------------------------------------------------- 디자인: 본문 대비 4.5:1 이상(밝은 · 어두운)
